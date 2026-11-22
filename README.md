@@ -1,12 +1,12 @@
-﻿# Med.ai â€” Flutter UI prototype
+﻿# Med.ai — Flutter UI prototype
 
 A responsive Flutter implementation of the MedAI One interactive prototype, including the later price and budget screens. Light surfaces, navy text, blue/violet accents, mint states, generous spacing, and responsive sidebar/mobile navigation.
 
-## ðŸŽ¬ Project Demonstration
+## 🎬 Project Demonstration
 
 
 
-### Idea to Unicorn 2026 â€” Official Competition Demo
+### Idea to Unicorn 2026 — Official Competition Demo
 
 
 
@@ -18,7 +18,7 @@ Watch our 3-minute English demonstration showcasing Med.ai's AI-powered healthca
 
 
 
-**[â–¶ Watch the Official 3-Minute Demo](https://youtu.be/M9BDn0C7zi4)**
+**[▶ Watch the Official 3-Minute Demo](https://youtu.be/M9BDn0C7zi4)**
 
 
 
@@ -81,12 +81,12 @@ This implementation only picks still images and does not require microphone perm
 
 |Item|Quantity|Unit price|Total|
 |-|-:|-:|-:|
-|Demo Medicine A|30|à§³10|à§³300|
-|Demo Medicine B|20|à§³15|à§³300|
-|Demo Medicine C|10|à§³20|à§³200|
+|Demo Medicine A|30|৳10|৳300|
+|Demo Medicine B|20|৳15|৳300|
+|Demo Medicine C|10|৳20|৳200|
 
-All medicines: à§³800 + à§³50 delivery = à§³850.
-Default budget: à§³650. A and B selected: à§³600 + à§³50 = à§³650. C is Not Included. Remaining budget: à§³0.
+All medicines: ৳800 + ৳50 delivery = ৳850.
+Default budget: ৳650. A and B selected: ৳600 + ৳50 = ৳650. C is Not Included. Remaining budget: ৳0.
 
 `Affordable individually` means `min(prescribed quantity, floor(max(0, budget âˆ’ delivery) / unit price))`. Each line independently uses the entire budget; these quantities are not a jointly optimized basket and are not dose recommendations. Selection includes/excludes whole prescribed quantities. An empty basket has no delivery fee. No clinical priority or automatic dose rationing is implemented.
 
@@ -124,5 +124,6 @@ See `VALIDATION.md` for what was checked in the build environment. Run the Flutt
 * https://docs.flutter.dev/cookbook/design/themes
 * https://pub.dev/packages/image_picker
 * https://pub.dev/packages/url_launcher
+
 
 

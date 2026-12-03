@@ -602,9 +602,6 @@ def create_app(directory=None, key=None, ocr_enabled=None, *, sos_sandbox=False)
     register_statistics(app, store, auth)
     register_knowledge(app, store, auth, clinician)
     register_purchase(app, store, auth, get_state)
-    if sos_sandbox:
-        from .ambulance_simulation import register_ambulance_simulation
-        register_ambulance_simulation(app, auth)
     register_pharmacies(app, auth)
     register_extraction(app, store, auth)
     from .live_docs import register_live_docs

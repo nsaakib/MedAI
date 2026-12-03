@@ -1,5 +1,7 @@
 # Med.ai ambulance operations
 
+Approved architecture choices are in [AMBULANCE_DECISIONS.md](AMBULANCE_DECISIONS.md).
+
 ## Samsung USB and desktop portal
 
 Unlock the phone, enable USB debugging, connect a data cable, and authorize the PC. Stop any older process occupying port 8000 from its own terminal. Run these commands in separate Windows PowerShell terminals.
@@ -32,7 +34,7 @@ Invoke-RestMethod http://127.0.0.1:8000/health
 Invoke-RestMethod http://127.0.0.1:8000/api/sos/config
 ```
 
-A reachable API and a working basemap are independent. Use **Refresh status** for the API and **Retry street tiles** for the map. If the phone shows a USB backend error, verify the serial and reverse mapping. `10.0.2.2` is an emulator address. Use the URL of your own trusted HTTPS origin for a networked build. The loopback commands provide local access.
+A reachable API and a working basemap are independent. The ambulance screen checks the API every five seconds and shows a notice when it is offline. Use **মানচিত্র আবার আনুন / Reload map** for the map. If the phone shows a USB backend error, verify the serial and reverse mapping. `10.0.2.2` is an emulator address. Use the URL of your own trusted HTTPS origin for a networked build. The loopback commands provide local access.
 
 ## Providers and live deployment
 

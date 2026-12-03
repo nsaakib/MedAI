@@ -217,7 +217,9 @@ class MedAiApp extends StatelessWidget {
                         systemNavigationBarIconBrightness: Brightness.dark,
                       ),
                 child:
-                    (!state.signedIn || state.needsSignIn) &&
+                    // The ambulance screen keeps 999 reachable when signed out.
+                    !isSosRoute(settings.name) &&
+                        (!state.signedIn || state.needsSignIn) &&
                         !const [
                           '/welcome',
                           '/login',

@@ -122,9 +122,9 @@ class HomeLive extends StatelessWidget {
               s.pendingEvent != null)
             const SyncStatus(),
 
-          const MedicineHomeSections(),
-          // Ambulance service is the final Home section.
+          // Emergency help stays first so it is visible without scrolling.
           const EmergencySosEntry(),
+          const MedicineHomeSections(),
         ],
       ),
     );

@@ -1,13 +1,7 @@
-import '../localization.dart';
-
 import 'dart:async';
-import 'dart:ui' as ambulance_ui show Path;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-
-import 'medai_tracking_map.dart';
-
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -15,6 +9,10 @@ import 'package:url_launcher/url_launcher.dart';
 import '../design.dart';
 import '../models.dart';
 import '../services/api.dart';
+import 'medai_tracking_map.dart';
+import 'sos_pickers.dart';
+import 'sos_text.dart';
+import 'sos_trip.dart';
 
 bool isSosRoute(String? name) {
   if (name == '/ambulance-sos') return true;
@@ -29,86 +27,57 @@ class EmergencySosEntry extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: 16, bottom: 8),
-    child: Material(
-      color: const Color(0xff154bb0),
-      borderRadius: BorderRadius.circular(24),
-      clipBehavior: Clip.antiAlias,
-      child: Ink(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.centerLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0xff122c70), Color(0xff1458c9), Color(0xff1f74bb)],
-          ),
-        ),
+    padding: const EdgeInsets.only(bottom: 16),
+    child: Semantics(
+      button: true,
+      child: Material(
+        color: sosRed,
+        elevation: 4,
+        shadowColor: const Color(0x66c5161d),
+        borderRadius: BorderRadius.circular(20),
+        clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: () => go(context, 'ambulance-sos'),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(18, 17, 13, 17),
+          child: const Padding(
+            padding: EdgeInsets.all(16),
             child: Row(
               children: [
+                CircleAvatar(
+                  radius: 29,
+                  backgroundColor: Colors.white,
+                  child: Icon(Icons.emergency, size: 34, color: sosRed),
+                ),
+                SizedBox(width: 14),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        children: [
-                          Icon(
-                            Icons.emergency_outlined,
-                            size: 15,
-                            color: Color(0xffbce8ff),
-                          ),
-                          SizedBox(width: 6),
-                          Flexible(
-                            child: Text(
-                              tr('AMBULANCE SERVICE'),
-                              style: TextStyle(
-                                color: Color(0xffd1ebff),
-                                fontSize: 10,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 1.1,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 7),
                       Text(
-                        tr('Emergency Ambulance'),
+                        'জরুরি অ্যাম্বুলেন্স',
                         style: TextStyle(
-                          fontSize: 19,
-                          height: 1.12,
+                          fontFamily: 'NotoSansBengali',
+                          fontSize: 22,
+                          height: 1.3,
                           color: Colors.white,
-                          fontWeight: FontWeight.w800,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
-                      const SizedBox(height: 8),
                       Text(
-                        tr('Request or track an ambulance'),
+                        'Emergency Ambulance',
                         style: TextStyle(
-                          color: Colors.white.withValues(alpha: .92),
-                          fontSize: 12,
-                          height: 1.2,
+                          fontFamily: 'Inter',
+                          fontSize: 15,
+                          color: Colors.white,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ],
                   ),
                 ),
-                if (MediaQuery.sizeOf(context).width >= 345) ...[
-                  const SizedBox(width: 6),
-                  const ExcludeSemantics(
-                    child: SizedBox(
-                      width: 95,
-                      height: 65,
-                      child: CustomPaint(painter: _AmbulanceArtwork()),
-                    ),
-                  ),
-                ],
-                const Icon(
-                  Icons.chevron_right_rounded,
+                Icon(
+                  Icons.arrow_forward_rounded,
                   color: Colors.white,
-                  size: 21,
+                  size: 30,
                 ),
               ],
             ),
@@ -119,77 +88,15 @@ class EmergencySosEntry extends StatelessWidget {
   );
 }
 
-class _AmbulanceArtwork extends CustomPainter {
-  const _AmbulanceArtwork();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.save();
-    canvas.scale(size.width / 110, size.height / 76);
-    void box(
-      double x,
-      double y,
-      double w,
-      double h,
-      double radius,
-      Color color,
-    ) {
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromLTWH(x, y, w, h),
-          Radius.circular(radius),
-        ),
-        Paint()..color = color,
-      );
-    }
-
-    void disk(double x, double y, double r, Color color) =>
-        canvas.drawCircle(Offset(x, y), r, Paint()..color = color);
-    const light = Color(0xffd9f3ff),
-        dark = Color(0xff163471),
-        sky = Color(0xff5cbbf0);
-    disk(58, 37, 37, const Color(0xff3279d2));
-    for (final y in [35.0, 44.0, 53.0]) {
-      box(0, y, y == 44 ? 16 : 12, 2, 1, const Color(0xff8cd2f6));
-    }
-    box(15, 61, 90, 5, 2.5, const Color(0xff286abf));
-    final body = ambulance_ui.Path()
-      ..moveTo(20, 24)
-      ..quadraticBezierTo(20, 20, 24, 20)
-      ..lineTo(71, 20)
-      ..quadraticBezierTo(75, 20, 75, 25)
-      ..lineTo(88, 25)
-      ..quadraticBezierTo(92, 25, 94, 30)
-      ..lineTo(102, 43)
-      ..lineTo(104, 45)
-      ..lineTo(104, 58)
-      ..quadraticBezierTo(104, 61, 101, 61)
-      ..lineTo(24, 61)
-      ..quadraticBezierTo(20, 61, 20, 57)
-      ..close();
-    canvas.drawPath(body, Paint()..color = light);
-    box(20, 49, 84, 5, 1, sky);
-    box(47, 14, 17, 6, 3, sky);
-    box(52, 13, 7, 3, 1.5, light);
-    final window = ambulance_ui.Path()
-      ..moveTo(78, 30)
-      ..lineTo(88, 30)
-      ..lineTo(97, 43)
-      ..lineTo(78, 43)
-      ..close();
-    canvas.drawPath(window, Paint()..color = const Color(0xff2265b1));
-    box(39, 30, 6, 17, 2, const Color(0xff2671cb));
-    box(33.5, 35.5, 17, 6, 2, const Color(0xff2671cb));
-    for (final x in [35.0, 87.0]) {
-      disk(x, 60, 8.5, dark);
-      disk(x, 60, 3.6, light);
-    }
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(covariant _AmbulanceArtwork oldDelegate) => false;
-}
+/// Sent to the operator with the note, in English and Bangla.
+const emergencyTypes = [
+  ('Accident', 'দুর্ঘটনা', Icons.car_crash_outlined),
+  ('Unconscious', 'অজ্ঞান', Icons.airline_seat_flat_outlined),
+  ('Breathing difficulty', 'শ্বাসকষ্ট', Icons.air),
+  ('Chest pain', 'বুকে ব্যথা', Icons.monitor_heart_outlined),
+  ('Injury', 'আঘাত', Icons.healing_outlined),
+  ('Other', 'অন্যান্য', Icons.more_horiz),
+];
 
 class EmergencySosLive extends StatefulWidget {
   const EmergencySosLive({super.key});
@@ -199,103 +106,8 @@ class EmergencySosLive extends StatefulWidget {
 
 class _EmergencySosLiveState extends State<EmergencySosLive>
     with WidgetsBindingObserver {
-  static const _voice = MethodChannel('medai/voice');
-  final phone = TextEditingController(),
-      address = TextEditingController(),
-      notes = TextEditingController(),
-      lat = TextEditingController(),
-      lng = TextEditingController();
-  final equipment = <String>{};
-  bool enabled = false,
-      loaded = false,
-      gps = false,
-      sending = false,
-      refreshing = false,
-      voice = false,
-      consent = false,
-      editing = false;
-  double? accuracy;
-  String? advisory, account, category;
-  Map<String, dynamic>? draft, request;
-  Map<String, dynamic>? destination;
-  List<Map<String, dynamic>> near = [];
-  List<LatLng> road = [];
-  Timer? timer;
-  bool choosingVehicle = false, pinningHospital = false, roadEnabled = false;
-  bool loadingRoad = false, addressSearch = false;
-  int serverOffset = 0;
-  DateTime? lastRouteAttempt;
-  String? routeRequestId;
-  int availabilityVersion = 0;
-  int requestVersion = 0;
-  String? mapTiles, mapCredit;
   static const limit = Duration(seconds: 7);
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) unawaited(refresh());
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final s = Scope.of(context);
-    if (!loaded || account != s.userId) {
-      account = s.userId;
-      loaded = true;
-      enabled = false;
-      lastRefreshed = null;
-      refreshFailed = false;
-      sandbox = configResolved = false;
-      mapTiles = mapCredit = null;
-      request = draft = null;
-      destination = null;
-      choosingVehicle = pinningHospital = roadEnabled = false;
-      road = [];
-      routeRequestId = null;
-      lastRouteAttempt = null;
-      near = [];
-      phone.text = s.phone;
-      address.clear();
-      notes.clear();
-      lat.clear();
-      lng.clear();
-      equipment.clear();
-      category = null;
-      consent = false;
-      accuracy = null;
-      sending = false;
-      gps = false;
-      advisory = null;
-      timer ??= Timer.periodic(const Duration(seconds: 5), (_) {
-        if (mounted) refresh();
-      });
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) refresh();
-      });
-    }
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    timer?.cancel();
-    for (final field in [phone, address, notes, lat, lng]) {
-      field.dispose();
-    }
-    super.dispose();
-  }
-
-  bool sandbox = false;
-  bool configResolved = false;
-
-  bool active(String? state) => [
+  static const activeStates = {
     'queued',
     'awaiting_driver',
     'dispatched',
@@ -303,12 +115,105 @@ class _EmergencySosLiveState extends State<EmergencySosLive>
     'arrived',
     'onboard',
     'cancel_requested',
-  ].contains(state);
+  };
 
-  DateTime? lastRefreshed;
-  bool refreshFailed = false;
+  final phone = TextEditingController(), notes = TextEditingController();
+  final scroll = ScrollController();
+  final equipment = <String>{};
+  String address = '';
+  String? account, category, emergency, advisory, phoneError, resultId;
+  LatLng? pickup;
+  double? accuracy;
+  Map<String, dynamic>? draft, request, destination;
+  List<Map<String, dynamic>>? near;
 
-  Future<void> refresh({bool manual = false}) async {
+  bool loaded = false, enabled = false, sandbox = false;
+  bool configResolved = false, refreshing = false, refreshFailed = false;
+  bool gps = false, gpsTried = false, gpsFailed = false, sending = false;
+  // The phone setting that blocks GPS, opened by the main button.
+  Future<bool> Function()? gpsSettings;
+  bool gpsSettingsOpened = false;
+  bool checkingNear = false, confirming = false;
+  bool roadEnabled = false, loadingRoad = false, addressSearch = false;
+  int serverOffset = 0, requestVersion = 0, gpsVersion = 0;
+  DateTime? lastRefreshed, lastRouteAttempt, roadAt;
+  String? mapTiles, mapCredit, routeRequestId;
+  RoadInfo road = const RoadInfo();
+  // Kept on this screen so an expired fix can be shown as "last known".
+  String? lastTripId;
+  LatLng? lastVehicle;
+  int? lastVehicleAt;
+  Timer? timer;
+
+  bool isActive(String? state) => activeStates.contains(state);
+  int get serverNow =>
+      DateTime.now().millisecondsSinceEpoch ~/ 1000 + serverOffset;
+
+  bool get vehicleLive =>
+      (request?['assignment'] as Map?)?['location'] is Map &&
+      lastVehicleAt != null &&
+      serverNow - lastVehicleAt! <= 35;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    SosLanguage.restore();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) return;
+    unawaited(refresh());
+    if (gpsSettingsOpened && pickup == null) {
+      gpsSettingsOpened = false;
+      unawaited(locate());
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final s = Scope.of(context);
+    if (loaded && account == s.userId) return;
+    account = s.userId;
+    loaded = true;
+    enabled = sandbox = configResolved = refreshFailed = false;
+    gps = gpsTried = gpsFailed = sending = confirming = checkingNear = false;
+    gpsSettings = null;
+    gpsSettingsOpened = false;
+    roadEnabled = addressSearch = false;
+    gpsVersion++;
+    requestVersion++;
+    lastRefreshed = lastRouteAttempt = roadAt = null;
+    mapTiles = mapCredit = routeRequestId = resultId = null;
+    category = emergency = advisory = phoneError = null;
+    request = draft = destination = null;
+    pickup = lastVehicle = null;
+    accuracy = null;
+    lastTripId = null;
+    lastVehicleAt = null;
+    near = null;
+    road = const RoadInfo();
+    address = '';
+    phone.text = s.phone;
+    notes.clear();
+    equipment.clear();
+    timer ??= Timer.periodic(const Duration(seconds: 5), (_) => refresh());
+    WidgetsBinding.instance.addPostFrameCallback((_) => refresh());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    timer?.cancel();
+    phone.dispose();
+    notes.dispose();
+    scroll.dispose();
+    super.dispose();
+  }
+
+  Future<void> refresh() async {
     if (!mounted || refreshing || sending) return;
     setState(() => refreshing = true);
     final s = Scope.of(context), owner = account, version = requestVersion;
@@ -317,9 +222,8 @@ class _EmergencySosLiveState extends State<EmergencySosLive>
           await s.api.request('GET', '/sos/config').timeout(limit) as Map;
       if (!mounted || owner != account) return;
       setState(() {
-        if (!configResolved && config['mode'] == 'sandbox')
-          phone.text = '01700000000';
         sandbox = config['mode'] == 'sandbox';
+        if (!configResolved && sandbox) phone.text = '01700000000';
         configResolved = true;
         enabled = config['enabled'] == true;
         roadEnabled = config['road_routing'] == true;
@@ -328,88 +232,96 @@ class _EmergencySosLiveState extends State<EmergencySosLive>
         if (clock is int) {
           serverOffset = clock - DateTime.now().millisecondsSinceEpoch ~/ 1000;
         }
-        final configMap = config['map'];
-        mapTiles = configMap is Map ? configMap['tiles'] as String? : null;
-        mapCredit = configMap is Map
-            ? configMap['attribution'] as String?
-            : null;
+        final tiles = config['map'];
+        mapTiles = tiles is Map ? tiles['tiles'] as String? : null;
+        mapCredit = tiles is Map ? tiles['attribution'] as String? : null;
       });
-      final rows = !s.signedIn
-          ? const []
+      final rows = !s.signedIn || s.needsSignIn
+          ? null
           : await s.api.request('GET', '/sos/requests').timeout(limit) as List;
-      if (!mounted || owner != account || sending || version != requestVersion)
+      if (!mounted ||
+          owner != account ||
+          sending ||
+          version != requestVersion) {
         return;
+      }
       setState(() {
-        request = rows.isEmpty
-            ? null
-            : Map<String, dynamic>.from(rows.first as Map);
+        if (rows != null) {
+          accept(
+            rows.isEmpty ? null : Map<String, dynamic>.from(rows.first as Map),
+          );
+          if (isActive(request?['status'] as String?)) {
+            draft = null;
+            advisory = null;
+          }
+        }
         lastRefreshed = DateTime.now();
         refreshFailed = false;
-        if (active(request?['status'] as String?)) {
-          draft = null;
-          choosingVehicle = false;
-        }
-        if (draft == null) advisory = null;
       });
       unawaited(refreshRoad(s.api));
-      if (manual &&
+      if (rows != null &&
           enabled &&
-          point != null &&
-          !active(request?['status'] as String?)) {
-        await nearby();
+          !gpsTried &&
+          pickup == null &&
+          !isActive(request?['status'] as String?)) {
+        unawaited(locate());
       }
-      if (manual && mounted && owner == account) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              tr(
-                enabled
-                    ? 'Status updated from the server.'
-                    : 'Status checked: live dispatch is disabled on this server. Refresh does not enable it.',
-              ),
-            ),
-          ),
-        );
-      }
-    } catch (e) {
+    } catch (_) {
       if (mounted && owner == account && version == requestVersion) {
-        setState(() {
-          refreshFailed = true;
-          advisory = e is ApiError && e.status == 401
-              ? 'Sign in again to refresh your ambulance requests.'
-              : e is ApiError && e.status == 403
-              ? 'The server refused dispatch access. Ask the server owner to check the HTTPS proxy configuration.'
-              : !configResolved && Api.baseUrl == 'http://127.0.0.1:18000'
-              ? 'USB backend could not be reached. Keep the PC backend running, check USB debugging and retry.'
-              : !configResolved
-              ? 'Med.ai dispatch server could not be reached. Check your connection and retry.'
-              : 'Could not update this request. Retry when connected. The last status may be stale.';
-        });
+        setState(() => refreshFailed = true);
       }
     } finally {
       if (mounted) setState(() => refreshing = false);
     }
   }
 
+  /// Store the server's version of the request. Call inside setState.
+  void accept(Map<String, dynamic>? next) {
+    final previous = request;
+    request = next;
+    final id = next?['id'] as String?, state = next?['status'] as String?;
+    if (id != lastTripId) {
+      lastTripId = id;
+      lastVehicle = null;
+      lastVehicleAt = null;
+    }
+    if (next == null) return;
+    final trip = next['assignment'] as Map?;
+    if (trip == null || state == 'awaiting_driver') {
+      lastVehicle = null;
+      lastVehicleAt = null;
+    } else if (trip['location'] is Map) {
+      lastVehicle = point(trip['location'] as Map);
+      lastVehicleAt = trip['location_recorded'] as int?;
+    }
+    if (isActive(state)) {
+      confirming = false;
+      resultId = id;
+      return;
+    }
+    // Show how a request ended if it was followed here or ended recently.
+    final updated = next['updated'];
+    if (previous == null && updated is int && serverNow - updated < 1800) {
+      resultId = id;
+    }
+  }
+
   Future<void> refreshRoad(Api api) async {
-    final id = request?['id'] as String?;
-    final status = request?['status'];
-    final assignment = request?['assignment'] as Map?;
+    final id = request?['id'] as String?, status = request?['status'];
+    final trip = request?['assignment'] as Map?;
     if (id != routeRequestId) {
       routeRequestId = id;
       lastRouteAttempt = null;
-      if (road.isNotEmpty) setState(() => road = []);
     }
     if (!roadEnabled ||
         id == null ||
         (status != 'dispatched' && status != 'en_route') ||
-        assignment?['location'] == null) {
-      if (road.isNotEmpty) setState(() => road = []);
+        trip?['location'] == null) {
+      if (mounted) setState(() => road = const RoadInfo());
       lastRouteAttempt = null;
       return;
     }
-    final clock = DateTime.now();
-    final previous = lastRouteAttempt;
+    final clock = DateTime.now(), previous = lastRouteAttempt;
     if (loadingRoad ||
         (previous != null &&
             clock.difference(previous) < const Duration(seconds: 15))) {
@@ -418,12 +330,12 @@ class _EmergencySosLiveState extends State<EmergencySosLive>
     lastRouteAttempt = clock;
     loadingRoad = true;
     final owner = account;
-    List<LatLng> points = [];
+    var found = const RoadInfo();
     try {
-      final data =
-          await api.request('GET', '/sos/requests/$id/route').timeout(limit)
-              as Map;
-      points = (data['points'] as List).cast<Map>().map(modelPoint).toList();
+      found = RoadInfo.read(
+        await api.request('GET', '/sos/requests/$id/route').timeout(limit)
+            as Map,
+      );
     } catch (_) {
       // A routing outage must not interrupt GPS tracking or dispatch.
     } finally {
@@ -432,60 +344,97 @@ class _EmergencySosLiveState extends State<EmergencySosLive>
     if (!mounted ||
         owner != account ||
         request?['id'] != id ||
-        lastRouteAttempt != clock ||
-        !['dispatched', 'en_route'].contains(request?['status']) ||
-        (request?['assignment'] as Map?)?['location'] == null)
+        lastRouteAttempt != clock) {
       return;
-    setState(() => road = points);
+    }
+    setState(() {
+      road = found;
+      roadAt = DateTime.now();
+    });
   }
+
+  LatLng point(Map p) =>
+      LatLng((p['lat'] as num).toDouble(), (p['lng'] as num).toDouble());
 
   Future<void> dial(String number) async {
     final safe = number.replaceAll(RegExp(r'[^+0-9]'), '');
+    // ACTION_DIAL opens the phone's own dialer. A plain tel: link may first ask
+    // which app to use when another calling app is installed.
     try {
-      if (safe.isNotEmpty && await launchUrl(Uri(scheme: 'tel', path: safe)))
+      if (safe.isNotEmpty &&
+          await const MethodChannel('medai/dial').invokeMethod('dial', safe) ==
+              true) {
         return;
+      }
     } catch (_) {}
-    if (mounted)
-      message(context, tr('Use your phone dialer'), tr('Dial ' + number + '.'));
-  }
-
-  Map<String, dynamic>? get point {
-    final a = double.tryParse(lat.text), b = double.tryParse(lng.text);
-    if (a == null ||
-        b == null ||
-        !a.isFinite ||
-        !b.isFinite ||
-        a.abs() > 90 ||
-        b.abs() > 180)
-      return null;
-    return {'lat': a, 'lng': b, if (accuracy != null) 'accuracy': accuracy};
-  }
-
-  void setPin(LatLng pin, [double? precision]) {
+    try {
+      if (safe.isNotEmpty && await launchUrl(Uri(scheme: 'tel', path: safe))) {
+        return;
+      }
+    } catch (_) {}
     if (!mounted) return;
-    setState(() {
-      lat.text = pin.latitude.toStringAsFixed(6);
-      lng.text = pin.longitude.toStringAsFixed(6);
-      accuracy = precision;
-      near = [];
-    });
+    await showDialog<void>(
+      context: context,
+      builder: (c) => Theme(
+        data: sosTheme(context),
+        child: AlertDialog(
+          title: Text(
+            st(
+              'ফোন থেকে এই নম্বরে কল করুন',
+              'Call this number from your phone',
+            ),
+          ),
+          content: Text(
+            safe,
+            style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w700),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(c),
+              child: Text(st('ঠিক আছে', 'OK')),
+            ),
+          ],
+        ),
+      ),
+    );
   }
+
+  void setPin(LatLng pin, {double? precision, String place = ''}) =>
+      setState(() {
+        gpsVersion++;
+        gps = gpsFailed = false;
+        gpsSettings = null;
+        pickup = pin;
+        accuracy = precision;
+        address = place;
+        near = null;
+      });
 
   Future<void> locate() async {
     if (gps || draft != null || sending) return;
-    final owner = account;
+    final version = ++gpsVersion;
     setState(() {
-      gps = true;
-      advisory = null;
+      gps = gpsTried = true;
+      gpsFailed = false;
+      gpsSettings = null;
     });
+    Future<bool> Function()? blockedBy;
+    // A pin placed while GPS is still searching wins over the GPS result.
+    bool current() => mounted && version == gpsVersion;
     try {
-      if (!await Geolocator.isLocationServiceEnabled())
+      if (!await Geolocator.isLocationServiceEnabled()) {
+        blockedBy = Geolocator.openLocationSettings;
         throw StateError('GPS is off.');
+      }
       var permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.denied)
+      if (permission == LocationPermission.denied) {
         permission = await Geolocator.requestPermission();
+      }
       if (permission == LocationPermission.denied ||
           permission == LocationPermission.deniedForever) {
+        if (permission == LocationPermission.deniedForever) {
+          blockedBy = Geolocator.openAppSettings;
+        }
         throw StateError('Location denied.');
       }
       final p = await Geolocator.getCurrentPosition(
@@ -494,254 +443,128 @@ class _EmergencySosLiveState extends State<EmergencySosLive>
           timeLimit: Duration(seconds: 10),
         ),
       );
-      if (mounted && owner == account) {
+      if (current()) {
         setPin(
           LatLng(p.latitude, p.longitude),
-          p.accuracy.clamp(0, 20000).toDouble(),
+          precision: p.accuracy.clamp(0, 20000).toDouble(),
         );
       }
     } catch (_) {
-      if (mounted && owner == account)
+      if (current()) {
         setState(() {
-          editing = true;
-          advisory =
-              'GPS unavailable. Enter coordinates from a known pickup pin or call 999.';
+          gps = false;
+          gpsFailed = true;
+          gpsSettings = blockedBy;
         });
-    } finally {
-      if (mounted && owner == account) setState(() => gps = false);
+      }
     }
   }
 
-  Future<void> nearby() async {
-    final p = point;
-    if (p == null || !consent) {
-      message(
-        context,
-        tr('Check pickup'),
-        tr('Set your pickup coordinates and allow location sharing first.'),
-      );
-      return;
-    }
-    final owner = account;
-    final filters = ({...p}, equipment.toList()..sort(), category);
-    final int version = ++availabilityVersion;
+  Future<void> openGpsSettings() async {
+    gpsSettingsOpened = true;
     try {
-      final result =
+      if (await gpsSettings!()) return;
+    } catch (_) {}
+    gpsSettingsOpened = false;
+    if (mounted) await locate();
+  }
+
+  Map<String, dynamic> pickupJson(LatLng p) => {
+    'lat': p.latitude,
+    'lng': p.longitude,
+    if (accuracy != null) 'accuracy': accuracy,
+  };
+
+  Future<void> nearby() async {
+    final p = pickup;
+    if (p == null || checkingNear) return;
+    final owner = account, wanted = category;
+    final gear = equipment.toList()..sort();
+    setState(() => checkingNear = true);
+    List<Map<String, dynamic>>? found;
+    try {
+      final rows =
           await Scope.of(context).api
                   .request('POST', '/sos/nearby', {
-                    ...p,
-                    'equipment': equipment.toList(),
-                    'category': category,
+                    ...pickupJson(p),
+                    'equipment': gear,
+                    'category': wanted,
                   })
                   .timeout(limit)
               as List;
-      if (!mounted ||
-          owner != account ||
-          !consent ||
-          version != availabilityVersion ||
-          point.toString() != filters.$1.toString() ||
-          (equipment.toList()..sort()).join(',') != filters.$2.join(',') ||
-          category != filters.$3)
-        return;
-      setState(
-        () => near = result
-            .map((r) => Map<String, dynamic>.from(r as Map))
-            .toList(),
-      );
-      if (near.isEmpty)
-        message(
-          context,
-          tr('No verified partner online nearby'),
-          tr('No ambulance is confirmed.'),
-        );
+      found = rows.map((r) => Map<String, dynamic>.from(r as Map)).toList();
     } catch (_) {
-      if (mounted && owner == account)
-        message(
-          context,
-          tr('Availability not confirmed'),
-          tr('Call 999 if you need urgent help.'),
-        );
-    }
-  }
-
-  Future<void> speak() async {
-    if (voice || sending) return;
-    setState(() => voice = true);
-    try {
-      final language = await showModalBottomSheet<String>(
-        context: context,
-        builder: (c) => SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ListTile(
-                title: Text(tr('Speak an ambulance request')),
-                subtitle: Text(
-                  tr(
-                    'Your Android speech provider may process audio online. This shortcut only listens when opened.',
-                  ),
-                ),
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              st(
+                'এখন কাছের সেবা দেখা যাচ্ছে না।',
+                'Nearby services could not be checked.',
               ),
-              ListTile(
-                title: Text(tr('বাংলা')),
-                onTap: () => Navigator.pop(c, 'bn-BD'),
-              ),
-              ListTile(
-                title: Text(tr('English')),
-                onTap: () => Navigator.pop(c, 'en-US'),
-              ),
-            ],
+            ),
           ),
-        ),
-      );
-      if (!mounted || language == null) return;
-      final command =
-          (await _voice.invokeMethod<String>(
-            'dictate',
-            language,
-          ))?.toLowerCase() ??
-          '';
-      if (!mounted) return;
-      if (!RegExp(
-            r'\bambulance\b|অ্যাম্বুলেন্স|এম্বুলেন্স',
-          ).hasMatch(command) ||
-          RegExp(r'\b(cancel|not|don.t)\b|বাতিল|না\b').hasMatch(command)) {
-        message(
-          context,
-          tr('No request sent'),
-          tr('Say you need an ambulance, or use the request button.'),
         );
-        return;
       }
-      if (point == null) await locate();
-      if (mounted) await confirmRequest(voiceLocale: language);
-    } catch (_) {
-      if (mounted)
-        message(
-          context,
-          tr('Voice unavailable'),
-          tr('Use the manual request button or call 999.'),
-        );
-    } finally {
-      if (mounted) setState(() => voice = false);
     }
+    if (!mounted) return;
+    setState(() {
+      checkingNear = false;
+      final same =
+          owner == account &&
+          p == pickup &&
+          wanted == category &&
+          (equipment.toList()..sort()).join() == gear.join();
+      if (same) near = found;
+    });
   }
 
-  Future<void> confirmRequest({String? voiceLocale}) async {
-    if (gps || sending) return;
-    if (draft != null) {
-      await submit();
-      return;
-    }
-    if (!enabled || !Scope.of(context).signedIn) return;
-    if (point == null) await locate();
-    if (!mounted) return;
-    final p = point, number = phone.text.replaceAll(RegExp(r'\s+'), '');
-    if (p == null ||
-        !consent ||
-        !RegExp(r'^(?:\+?88)?01[3-9][0-9]{8}$').hasMatch(number)) {
-      message(
-        context,
-        tr('Check pickup details'),
-        tr(
-          'Add a pickup location, valid Bangladesh mobile number, and sharing consent.',
-        ),
-      );
-      return;
-    }
-    final owner = account;
-    final hospital = destination;
-    final yes = voiceLocale == null
-        ? true
-        : await showDialog<bool>(
-            context: context,
-            builder: (c) => AlertDialog(
-              title: Text(tr('Confirm ambulance request')),
-              content: Text(
-                tr(
-                  'Share your pickup location, phone and optional details with the selected partner. A request does not confirm dispatch.',
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(c, false),
-                  child: Text(tr('Cancel')),
-                ),
-                TextButton(
-                  onPressed: () async {
-                    try {
-                      final answer = (await _voice.invokeMethod<String>(
-                        'dictate',
-                        voiceLocale,
-                      ))?.toLowerCase().trim();
-                      if (!c.mounted) return;
-                      final ok =
-                          answer == 'confirm ambulance' ||
-                          answer == 'অ্যাম্বুলেন্স নিশ্চিত করুন';
-                      if (ok) {
-                        Navigator.pop(c, true);
-                      } else {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              tr(
-                                'Not confirmed. Say “confirm ambulance” or tap Send request.',
-                              ),
-                            ),
-                          ),
-                        );
-                      }
-                    } catch (_) {
-                      if (c.mounted)
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              tr(
-                                'Voice confirmation unavailable. Use Send request.',
-                              ),
-                            ),
-                          ),
-                        );
-                    }
-                  },
-                  child: Text(tr('Confirm by voice')),
-                ),
-                FilledButton(
-                  onPressed: () => Navigator.pop(c, true),
-                  child: Text(tr('Send request')),
-                ),
-              ],
+  Future<void> send() async {
+    if (sending) return;
+    if (draft == null) {
+      final p = pickup;
+      final number = latinDigits(phone.text).replaceAll(RegExp(r'[\s-]+'), '');
+      if (!enabled || p == null) return;
+      if (!RegExp(r'^(?:\+?88)?01[3-9][0-9]{8}$').hasMatch(number)) {
+        setState(
+          () => phoneError = st(
+            '১১ সংখ্যার মোবাইল নম্বর লিখুন, যেমন ০১৭১২৩৪৫৬৭৮',
+            'Enter an 11-digit mobile number, such as 01712345678',
+          ),
+        );
+        if (scroll.hasClients) {
+          unawaited(
+            scroll.animateTo(
+              0,
+              duration: const Duration(milliseconds: 250),
+              curve: Curves.easeOut,
             ),
           );
-    if (!mounted ||
-        owner != account ||
-        yes != true ||
-        sending ||
-        !Scope.of(context).signedIn)
-      return;
-    draft = {
-      ...p,
-      'phone': number,
-      'address': address.text.trim(),
-      'note': notes.text.trim(),
-      'equipment': equipment.toList(),
-      'category': category,
-      'consent': true,
-      'allow_reroute': true,
-      if (hospital != null) 'destination': hospital,
-      'request_key': identifier(),
-    };
-    await submit();
-  }
-
-  Future<void> submit() async {
-    final body = draft;
-    if (body == null || sending) return;
-    final owner = account;
+        }
+        return;
+      }
+      final kind = emergencyTypes.where((e) => e.$1 == emergency).firstOrNull;
+      draft = {
+        ...pickupJson(p),
+        'phone': number,
+        'address': address,
+        'note': [
+          if (kind != null) 'Emergency: ${kind.$1} / ${kind.$2}',
+          if (notes.text.trim().isNotEmpty) notes.text.trim(),
+        ].join('\n'),
+        'equipment': equipment.toList(),
+        'category': category,
+        'consent': true,
+        'allow_reroute': true,
+        if (destination != null) 'destination': destination,
+        'request_key': identifier(),
+      };
+    }
+    final body = draft!, owner = account;
     requestVersion++;
     setState(() {
       sending = true;
-      advisory = null;
+      advisory = phoneError = null;
     });
     try {
       final response =
@@ -749,29 +572,28 @@ class _EmergencySosLiveState extends State<EmergencySosLive>
                 context,
               ).api.request('POST', '/sos/requests', body).timeout(limit)
               as Map;
-
-      if (mounted && owner == account) {
-        setState(() {
-          request = Map<String, dynamic>.from(response);
-          draft = null;
-          choosingVehicle = false;
-        });
-        if (response['status'] == 'no_coverage') {
-          message(
-            context,
-            tr('No ambulance confirmed'),
-            tr(coverageMessage(response['reason'] as String?)),
-          );
-        }
-      }
+      if (!mounted || owner != account) return;
+      setState(() {
+        accept(Map<String, dynamic>.from(response));
+        resultId = request?['id'] as String?;
+        draft = null;
+        confirming = false;
+      });
     } catch (e) {
-      if (mounted && owner == account)
-        setState(() {
-          if (e is ApiError && e.status >= 400 && e.status < 500) draft = null;
-          advisory = draft == null
-              ? '$e'
-              : 'Receipt unconfirmed. Retry the same request or refresh status. For urgent help, call 999.';
-        });
+      if (!mounted || owner != account) return;
+      final refused = e is ApiError && e.status >= 400 && e.status < 500;
+      setState(() {
+        if (refused) draft = null;
+        advisory = refused
+            ? st(
+                'অনুরোধ নেওয়া হয়নি। তথ্য দেখে আবার চেষ্টা করুন অথবা ৯৯৯-এ কল করুন।',
+                'The request was not accepted: ${e.message}',
+              )
+            : st(
+                'অনুরোধ পৌঁছেছে কি না নিশ্চিত নয়। “আবার পাঠান” চাপুন, একই অনুরোধ দুবার তৈরি হবে না। দেরি হলে ৯৯৯-এ কল করুন।',
+                'We could not confirm your request arrived. Tap Send again; it will not create a second request. Call 999 if help is delayed.',
+              );
+      });
     } finally {
       if (mounted && owner == account) setState(() => sending = false);
     }
@@ -780,957 +602,737 @@ class _EmergencySosLiveState extends State<EmergencySosLive>
   Future<void> cancel() async {
     final key = request?['id'], owner = account;
     if (key == null || sending) return;
+    final accepted = !{
+      'queued',
+      'awaiting_driver',
+    }.contains(request?['status']);
     final yes = await showDialog<bool>(
       context: context,
-      builder: (c) => AlertDialog(
-        title: Text(tr('Cancel the request?')),
-        content: Text(
-          tr('An accepted assignment requires confirmation from the partner.'),
+      builder: (c) => Theme(
+        data: sosTheme(context),
+        child: AlertDialog(
+          title: Text(
+            st('অ্যাম্বুলেন্স বাতিল করবেন?', 'Cancel the ambulance?'),
+          ),
+          content: accepted
+              ? Text(
+                  st(
+                    'অ্যাম্বুলেন্স নিশ্চিত হয়ে গেছে, তাই সেবাকেন্দ্র বাতিল নিশ্চিত করবে।',
+                    'The ambulance is already confirmed, so the center must confirm the cancellation.',
+                  ),
+                )
+              : null,
+          actionsOverflowButtonSpacing: 8,
+          actions: [
+            OutlinedButton(
+              onPressed: () => Navigator.pop(c, true),
+              child: Text(st('হ্যাঁ, বাতিল করুন', 'Yes, cancel')),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(c, false),
+              child: Text(st('না, রাখুন', 'No, keep it')),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(c, false),
-            child: Text(tr('Keep request')),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(c, true),
-            child: Text(tr('Request cancellation')),
-          ),
-        ],
       ),
     );
     if (!mounted || yes != true || owner != account || sending) return;
     requestVersion++;
-    setState(() => sending = true);
+    setState(() {
+      sending = true;
+      advisory = null;
+    });
     try {
       final updated =
           await Scope.of(context).api
                   .request('POST', '/sos/requests/$key/cancel', {})
                   .timeout(limit)
               as Map;
-      if (mounted && owner == account)
-        setState(() => request = Map<String, dynamic>.from(updated));
+      if (mounted && owner == account) {
+        setState(() => accept(Map<String, dynamic>.from(updated)));
+      }
     } catch (_) {
-      if (mounted && owner == account)
+      if (mounted && owner == account) {
         setState(
-          () => advisory =
-              'Cancellation unconfirmed. Contact the center directly.',
+          () => advisory = st(
+            'বাতিল হয়েছে কি না নিশ্চিত নয়। সেবাকেন্দ্রে ফোন করুন।',
+            'Cancellation is not confirmed. Call the center.',
+          ),
         );
+      }
     } finally {
       if (mounted && owner == account) setState(() => sending = false);
     }
   }
 
-  String coverageMessage(String? reason) => switch (reason) {
-    'equipment_or_category_unavailable' =>
-      'No nearby vehicle meets the requested category and equipment. Review the selected category, and keep any equipment you need.',
-    'matching_vehicles_busy' =>
-      'The matching vehicles are busy, offline, or already needed for another request.',
-    'no_staffed_partner' =>
-      sandbox
-          ? 'No test operator is online within range. Open the operator dashboard and check the pickup location.'
-          : 'No staffed partner was reachable within the pickup area.',
-    'partners_exhausted' =>
-      'No matching partner was able to confirm this request.',
-    _ =>
-      'The request ended without an accepted assignment. Check nearby partners before trying a new request.',
-  };
-
-  String describe(String? state) =>
-      const {
-        'queued': 'Request received · waiting for an operator',
-        'awaiting_driver': 'Vehicle reserved · waiting for driver acceptance',
-        'dispatched': 'Driver accepted · dispatch confirmed',
-        'en_route': 'On the way',
-        'arrived': 'At pickup location',
-        'onboard': 'Patient on board',
-        'no_coverage': 'No ambulance confirmed',
-        'cancel_requested': 'Partner confirmation of cancellation pending',
-        'cancelled': 'Cancelled',
-        'completed': 'Trip completed',
-      }[state] ??
-      'Status not confirmed';
-
-  String gpsAge(Object? value) {
-    if (value is! int) return 'time unavailable';
-    final age = ((DateTime.now().millisecondsSinceEpoch ~/ 1000) - value).clamp(
-      0,
-      86400,
-    );
-    return '${age}s ago';
-  }
-
-  LatLng modelPoint(Map p) =>
-      LatLng((p['lat'] as num).toDouble(), (p['lng'] as num).toDouble());
-
   Future<void> openPortal() async {
     try {
-      if (await launchUrl(
+      await launchUrl(
         Uri.parse('${Api.baseUrl}/sos/portal'),
         mode: LaunchMode.externalApplication,
-      ))
-        return;
-    } catch (_) {}
-    if (mounted)
-      message(
-        context,
-        tr('Partner Operations'),
-        tr('Could not open Partner Operations. Check your connection.'),
       );
+    } catch (_) {}
   }
+
+  Future<T?> sheet<T>(Widget child) => showModalBottomSheet<T>(
+    context: context,
+    useSafeArea: true,
+    isScrollControlled: true,
+    backgroundColor: Colors.white,
+    builder: (_) => Theme(data: sosTheme(context), child: child),
+  );
 
   Future<void> choosePickupAddress() async {
     final owner = account;
-    final selected = await showModalBottomSheet<Map<String, dynamic>>(
-      context: context,
-      useSafeArea: true,
-      isScrollControlled: true,
-      builder: (_) => _PickupAddressPicker(
-        initial: address.text,
+    final chosen = await sheet<Map<String, dynamic>>(
+      SosAddressPicker(
+        initial: address,
         api: Scope.of(context).api,
         searchEnabled: addressSearch,
       ),
     );
-    if (!mounted || owner != account || selected == null) return;
-    if (selected['lat'] is num && selected['lng'] is num)
-      setPin(modelPoint(selected));
-    setState(() => address.text = selected['address'] as String);
+    if (!mounted || owner != account || chosen == null) return;
+    final place = chosen['address'] as String;
+    if (chosen['lat'] is num && chosen['lng'] is num) {
+      setPin(point(chosen), place: place);
+    } else {
+      setState(() => address = place);
+    }
   }
 
   Future<void> chooseHospital() async {
     final owner = account;
-    final choice = await showModalBottomSheet<Map<String, dynamic>>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (_) => _HospitalPicker(
+    final chosen = await sheet<Map<String, dynamic>>(
+      SosHospitalPicker(
         api: Scope.of(context).api,
-        channel: _voice,
-        initial: destination,
+        initial: destination?['name'] as String?,
       ),
     );
-    if (!mounted || owner != account || choice == null) return;
-    setState(() {
-      destination = choice.isEmpty ? null : choice;
-      pinningHospital = false;
-    });
+    if (!mounted || owner != account || chosen == null) return;
+    setState(() => destination = chosen.isEmpty ? null : chosen);
   }
 
-  Widget tripStatus(String? state, Map? trip, Map? vehicle) {
-    final org = request?['org'] as Map?, driver = trip?['driver'] as Map?;
-    final hospital = request?['destination'] as Map?;
-    final deadline = request?['deadline'] as num?;
-    final left = deadline == null
-        ? null
-        : (deadline -
-                  (DateTime.now().millisecondsSinceEpoch ~/ 1000 +
-                      serverOffset))
-              .clamp(0, 600);
-    return Tile(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            tr(describe(state)),
-            style: const TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w800,
-              color: navy,
-            ),
-          ),
-          if (state == 'queued' && left != null)
-            small(tr('Partner response window: ${left}s')),
-          if (state == 'queued' && request?['rerouted'] == true)
-            small(tr('Another matching partner is reviewing your request.')),
-          if (state == 'no_coverage')
-            Text(tr(coverageMessage(request?['reason'] as String?))),
-          if (state == 'no_coverage' && !sandbox)
-            small(tr('For urgent help, call 999.')),
-          if (org != null) Text(org['name'].toString()),
-          if (hospital != null)
-            Text('${tr('Destination hospital')}: ${hospital['name']}'),
-          if (trip != null && state != 'awaiting_driver') ...[
-            Text('${tr('Ambulance')}: ${trip['ambulance_id']}'),
-            small(
-              tr(
-                vehicle != null
-                    ? 'Ambulance GPS · ${gpsAge(trip['location_recorded'])}'
-                    : trip['location_recorded'] != null
-                    ? 'GPS update expired. Waiting for a fresh position.'
-                    : 'Waiting for the driver to share GPS.',
-              ),
-            ),
-            if (vehicle != null &&
-                ['dispatched', 'en_route'].contains(state) &&
-                road.isEmpty &&
-                !loadingRoad)
-              small(
-                tr('Road route unavailable. Showing the latest GPS position.'),
-              ),
-          ],
-          if (refreshFailed)
-            small(
-              tr('Connection interrupted. Trip status may be out of date.'),
-            ),
-          Wrap(
-            children: [
-              if (driver != null && !sandbox)
-                TextButton(
-                  onPressed: () => dial(driver['phone'].toString()),
-                  child: Text(tr('Call driver')),
-                ),
-              if (org != null && !sandbox)
-                TextButton(
-                  onPressed: () => dial(org['phone'].toString()),
-                  child: Text(tr('Call center')),
-                ),
-              if (active(state) && state != 'cancel_requested')
-                TextButton(
-                  onPressed: sending ? null : cancel,
-                  child: Text(tr('Cancel request')),
-                ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
+  // ---- Panels -------------------------------------------------------------
 
-  Widget pickupFields(Map<String, dynamic>? point, bool frozen) {
-    final pin = point == null ? null : modelPoint(point);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.trip_origin, color: blue),
-          title: Text(tr('Pickup')),
-          subtitle: Text(
-            address.text.trim().isNotEmpty
-                ? address.text.trim()
-                : pin == null
-                ? tr('Search an address or drop a pin')
-                : '${pin.latitude.toStringAsFixed(5)}, ${pin.longitude.toStringAsFixed(5)}',
-          ),
-          trailing: const Icon(Icons.search),
-          onTap: frozen ? null : choosePickupAddress,
-        ),
-        if (accuracy != null && accuracy! > 100)
-          small(tr('GPS precision is low. Check the pickup pin.')),
-        const Divider(height: 1),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.local_hospital_outlined),
-          title: Text(tr('Destination hospital')),
-          subtitle: Text(
-            destination?['name']?.toString() ??
-                tr('Choose a hospital (optional)'),
-          ),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: frozen ? null : chooseHospital,
-        ),
-        if (destination != null && destination?['pin'] == null)
-          TextButton(
-            onPressed: frozen
-                ? null
-                : () => setState(() => pinningHospital = !pinningHospital),
-            child: Text(
-              tr(
-                pinningHospital
-                    ? 'Stop placing hospital pin'
-                    : 'Pin hospital on map',
-              ),
-            ),
-          ),
-        ExpansionTile(
-          key: PageStorageKey(('sos-manual-pickup', editing)),
-          tilePadding: EdgeInsets.zero,
-          title: Text(tr('Enter or correct pickup coordinates')),
-          initiallyExpanded: editing,
-          onExpansionChanged: (value) => editing = value,
-          children: [
-            Row(
-              children: [
-                for (final field in [(lat, 'Latitude'), (lng, 'Longitude')])
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      child: TextField(
-                        controller: field.$1,
-                        enabled: !frozen,
-                        keyboardType: const TextInputType.numberWithOptions(
-                          signed: true,
-                          decimal: true,
-                        ),
-                        onChanged: (_) => setState(() {
-                          accuracy = null;
-                          near = [];
-                        }),
-                        decoration: InputDecoration(labelText: tr(field.$2)),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-
-  Widget vehicleFields(bool frozen) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
+  List<Widget> locationStep(BuildContext context) => [
+    Text(
+      st('আপনার অবস্থান নিশ্চিত করুন', 'Confirm your location'),
+      style: Theme.of(context).textTheme.headlineSmall,
+    ),
+    const SizedBox(height: 6),
+    if (gps)
       Row(
         children: [
+          const SizedBox.square(
+            dimension: 22,
+            child: CircularProgressIndicator(strokeWidth: 3),
+          ),
+          const SizedBox(width: 12),
           Expanded(
             child: Text(
-              tr('Choose an ambulance'),
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
-            ),
-          ),
-          TextButton(
-            onPressed: frozen
-                ? null
-                : () => setState(() => choosingVehicle = false),
-            child: Text(tr('Edit trip')),
-          ),
-        ],
-      ),
-      if (destination != null)
-        small('${tr('Destination hospital')}: ${destination!['name']}'),
-      Wrap(
-        spacing: 6,
-        children: [
-          for (final option in [
-            (null, 'No preference'),
-            ('basic', 'Basic'),
-            ('advanced', 'Advanced'),
-            ('neonatal', 'Neonatal'),
-          ])
-            ChoiceChip(
-              label: Text(tr(option.$2)),
-              selected: category == option.$1,
-              onSelected: frozen
-                  ? null
-                  : (_) => setState(() {
-                      category = option.$1;
-                      near = [];
-                    }),
-            ),
-        ],
-      ),
-      const SizedBox(height: 8),
-      TextField(
-        controller: phone,
-        enabled: !frozen,
-        maxLength: 20,
-        keyboardType: TextInputType.phone,
-        decoration: InputDecoration(labelText: tr('Pickup contact number')),
-      ),
-      ExpansionTile(
-        key: const PageStorageKey('sos-equipment'),
-        tilePadding: EdgeInsets.zero,
-        title: Text(tr('Equipment and pickup details')),
-        children: [
-          Wrap(
-            spacing: 6,
-            children: [
-              for (final item in [
-                'oxygen',
-                'stretcher',
-                'monitor',
-                'ventilator',
-                'neonatal',
-              ])
-                FilterChip(
-                  label: Text(tr(item)),
-                  selected: equipment.contains(item),
-                  onSelected: frozen
-                      ? null
-                      : (selected) => setState(() {
-                          if (selected) {
-                            equipment.add(item);
-                          } else {
-                            equipment.remove(item);
-                          }
-                          near = [];
-                        }),
-                ),
-            ],
-          ),
-          TextField(
-            controller: address,
-            enabled: !frozen,
-            maxLength: 220,
-            decoration: InputDecoration(
-              labelText: tr('Address or landmark (optional)'),
-            ),
-          ),
-          TextField(
-            controller: notes,
-            enabled: !frozen,
-            maxLength: 350,
-            maxLines: 2,
-            decoration: InputDecoration(
-              labelText: tr('Emergency details (optional)'),
+              st('আপনার অবস্থান খোঁজা হচ্ছে…', 'Finding your location…'),
             ),
           ),
         ],
+      )
+    else if (pickup == null)
+      SosNotice(
+        gpsFailed
+            ? st(
+                'অবস্থান পাওয়া যায়নি। ফোনের লোকেশন চালু করে আবার চেষ্টা করুন, অথবা নিচে ঠিকানা খুঁজুন।',
+                'Location not found. Turn on location and try again, or search an address below.',
+              )
+            : st(
+                'আপনার অবস্থান জানাতে নিচের বোতাম চাপুন।',
+                'Use the button below to set your location.',
+              ),
+      )
+    else
+      Text(
+        (accuracy ?? 0) > 100
+            ? st(
+                'অবস্থান পুরো সঠিক নাও হতে পারে। ম্যাপে রোগীর জায়গায় চাপ দিন।',
+                'This may not be exact. Tap the patient’s place on the map.',
+              )
+            : st(
+                'ঠিক না হলে ম্যাপে সঠিক জায়গায় চাপ দিন।',
+                'If this is wrong, tap the correct place on the map.',
+              ),
       ),
-      CheckboxListTile(
-        contentPadding: EdgeInsets.zero,
-        value: consent,
-        onChanged: frozen
-            ? null
-            : (value) => setState(() {
-                consent = value ?? false;
-                if (!consent) near = [];
-              }),
-        title: Text(tr('Share trip details with matching partners')),
-        subtitle: Text(
-          tr('One partner at a time, including a fallback if needed.'),
-        ),
-      ),
-      if (consent)
-        TextButton(
-          onPressed: frozen ? null : nearby,
-          child: Text(tr('Check nearby partners')),
-        ),
-      for (final entry in near)
-        ListTile(
-          dense: true,
-          contentPadding: EdgeInsets.zero,
-          title: Text(entry['name'].toString()),
-          subtitle: Text(
-            '${entry['distance_km']} km · ${entry['dispatch_slots'] ?? entry['reported_available']} ${tr('matching dispatch slots')}',
-          ),
-        ),
-      TextButton.icon(
-        onPressed: frozen || voice ? null : speak,
-        icon: const Icon(Icons.mic_none),
-        label: Text(tr('Speak an ambulance request')),
-      ),
-    ],
-  );
+    const SizedBox(height: 10),
+    SosRow(
+      icon: Icons.search,
+      title: address.isEmpty
+          ? st('ঠিকানা খুঁজুন বা লিখুন', 'Search or add an address')
+          : address,
+      onTap: choosePickupAddress,
+    ),
+  ];
 
-  @override
-  Widget build(BuildContext context) {
-    final s = Scope.of(context), p = point;
-    final state = request?['status'] as String?;
-    final ongoing = active(state);
-    final frozen = sending || draft != null || ongoing;
-    final trip = request?['assignment'] as Map?;
-    final recorded = trip?['location_recorded'] as num?;
-    final fixIsFresh =
-        recorded != null &&
-        DateTime.now().millisecondsSinceEpoch ~/ 1000 - recorded <= 35;
-    final vehicle = fixIsFresh ? (trip?['location'] as Map?) : null;
-    final pickup = ongoing ? (request?['pickup'] as Map?) : p;
-    final hospital = ongoing ? (request?['destination'] as Map?) : destination;
-    final hospitalPin = hospital?['pin'] as Map?;
-    final booking = enabled && s.signedIn && !ongoing;
-    return AppFrame(
-      back: true,
-      scrollBody: false,
-      actions: [
-        if (!sandbox)
-          IconButton(
-            tooltip: tr('Call 999'),
-            onPressed: () => dial('999'),
-            icon: const Icon(Icons.call, color: blue),
+  List<Widget> requestStep(BuildContext context, bool frozen) => [
+    Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Text(
+          st('রোগীর তথ্য', 'Patient details'),
+          style: Theme.of(context).textTheme.headlineSmall,
+        ),
+        if (!frozen)
+          TextButton.icon(
+            onPressed: () => setState(() => confirming = false),
+            icon: const Icon(Icons.edit_location_alt_outlined),
+            label: Text(st('অবস্থান বদলান', 'Change location')),
           ),
-        PopupMenuButton<String>(
-          tooltip: tr('Ambulance options'),
-          onSelected: (value) {
-            if (value == 'portal') {
-              openPortal();
-            } else if (value == 'voice') {
-              setState(() {
-                choosingVehicle = true;
-                pinningHospital = false;
-              });
-              speak();
-            }
-          },
-          itemBuilder: (_) => [
-            PopupMenuItem(
-              value: 'portal',
-              child: Text(tr('Partner Operations')),
-            ),
-            if (booking && !frozen && !voice && !gps)
-              PopupMenuItem(
-                value: 'voice',
-                child: Text(tr('Speak an ambulance request')),
+      ],
+    ),
+    const SizedBox(height: 8),
+    TextField(
+      controller: phone,
+      enabled: !frozen,
+      keyboardType: TextInputType.phone,
+      style: const TextStyle(
+        fontSize: 19,
+        fontWeight: FontWeight.w700,
+        color: sosInk,
+      ),
+      onChanged: (_) {
+        if (phoneError != null) setState(() => phoneError = null);
+      },
+      decoration: InputDecoration(
+        prefixIcon: const Icon(Icons.phone, color: sosInk),
+        labelText: st('আপনার মোবাইল নম্বর', 'Your mobile number'),
+        errorText: phoneError,
+      ),
+    ),
+    const SizedBox(height: 16),
+    Text(
+      st('কী হয়েছে? (না দিলেও চলবে)', 'What happened? (optional)'),
+      style: Theme.of(context).textTheme.titleMedium,
+    ),
+    const SizedBox(height: 8),
+    Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final (en, bn, icon) in emergencyTypes)
+          SosChoice(
+            label: st(bn, en),
+            icon: icon,
+            selected: emergency == en,
+            onTap: frozen
+                ? null
+                : () => setState(() => emergency = emergency == en ? null : en),
+          ),
+      ],
+    ),
+    const SizedBox(height: 10),
+    ExpansionTile(
+      tilePadding: EdgeInsets.zero,
+      childrenPadding: const EdgeInsets.only(bottom: 10),
+      expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+      shape: const Border(),
+      title: Text(
+        st('আরও তথ্য দিন (ঐচ্ছিক)', 'Add more details (optional)'),
+        style: Theme.of(context).textTheme.titleMedium,
+      ),
+      children: [
+        SosRow(
+          icon: Icons.local_hospital_outlined,
+          title:
+              destination?['name']?.toString() ??
+              st('কোন হাসপাতালে যাবেন?', 'Which hospital?'),
+          onTap: frozen ? null : chooseHospital,
+        ),
+        const SizedBox(height: 14),
+        Text(st('অ্যাম্বুলেন্সের ধরন', 'Ambulance type')),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final (value, bn, en) in const [
+              (null, 'যেকোনো', 'Any'),
+              ('basic', 'সাধারণ', 'Basic'),
+              ('advanced', 'উন্নত', 'Advanced'),
+              ('neonatal', 'নবজাতক', 'Newborn'),
+            ])
+              SosChoice(
+                label: st(bn, en),
+                selected: category == value,
+                onTap: frozen
+                    ? null
+                    : () => setState(() {
+                        category = value;
+                        near = null;
+                      }),
               ),
           ],
         ),
-      ],
-      footer: booking
-          ? Material(
-              color: Colors.white,
-              elevation: 4,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 7, 16, 7),
-                child: ActionButton(
-                  tr(
-                    sending
-                        ? 'Submitting request…'
-                        : draft != null
-                        ? 'Retry same request'
-                        : choosingVehicle
-                        ? 'Request ambulance'
-                        : 'Choose ambulance',
-                  ),
-                  icon: choosingVehicle
-                      ? Icons.airport_shuttle_outlined
-                      : Icons.arrow_forward,
-                  onTap: sending || gps || voice || pinningHospital
-                      ? null
-                      : () {
-                          if (choosingVehicle || draft != null) {
-                            confirmRequest();
-                          } else if (p == null) {
-                            message(
-                              context,
-                              tr('Choose pickup'),
-                              tr('Use GPS or tap the map.'),
-                            );
-                          } else {
-                            setState(() {
-                              choosingVehicle = true;
-                              request = null;
-                            });
-                          }
-                        },
-                ),
+        const SizedBox(height: 14),
+        Text(st('যা অবশ্যই লাগবে', 'Must have')),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final (value, bn, en) in const [
+              ('oxygen', 'অক্সিজেন', 'Oxygen'),
+              ('stretcher', 'স্ট্রেচার', 'Stretcher'),
+              ('monitor', 'মনিটর', 'Monitor'),
+              ('ventilator', 'ভেন্টিলেটর', 'Ventilator'),
+              ('neonatal', 'নবজাতকের সরঞ্জাম', 'Newborn equipment'),
+            ])
+              SosChoice(
+                label: st(bn, en),
+                selected: equipment.contains(value),
+                onTap: frozen
+                    ? null
+                    : () => setState(() {
+                        if (!equipment.remove(value)) equipment.add(value);
+                        near = null;
+                      }),
               ),
-            )
-          : null,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          MedAiTrackingMap(
-            pickup: pickup == null ? null : modelPoint(pickup),
-            destination: hospitalPin == null ? null : modelPoint(hospitalPin),
-            vehicle: vehicle == null ? null : modelPoint(vehicle),
-            route: vehicle != null && ['dispatched', 'en_route'].contains(state)
-                ? road
-                : const [],
-            accuracy: (pickup?['accuracy'] as num?)?.toDouble(),
-            tiles:
-                mapTiles ??
-                ((!configResolved && Api.baseUrl == 'http://127.0.0.1:18000')
-                    ? 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
-                    : null),
-            credit:
-                mapCredit ??
-                ((!configResolved && Api.baseUrl == 'http://127.0.0.1:18000')
-                    ? '? OpenStreetMap contributors'
-                    : null),
-            onLocate: booking && !frozen && !gps && !choosingVehicle
-                ? locate
-                : null,
-            onPickupChanged: !booking || frozen || gps || choosingVehicle
-                ? null
-                : (pin) {
-                    if (pinningHospital && destination != null) {
-                      setState(() {
-                        destination = {
-                          ...destination!,
-                          'pin': {'lat': pin.latitude, 'lng': pin.longitude},
-                        };
-                        pinningHospital = false;
-                      });
-                    } else {
-                      setPin(pin);
-                    }
-                  },
+          ],
+        ),
+        const SizedBox(height: 14),
+        TextField(
+          controller: notes,
+          enabled: !frozen,
+          maxLength: 280,
+          maxLines: 2,
+          decoration: InputDecoration(
+            labelText: st(
+              'চালককে কিছু জানাবেন?',
+              'Anything else to tell them?',
+            ),
           ),
-          DraggableScrollableSheet(
-            initialChildSize: .45,
-            minChildSize: .29,
-            maxChildSize: .94,
-            snap: true,
-            snapSizes: const [.45, .72],
-            builder: (context, scroll) => Material(
-              color: Colors.white,
-              elevation: 14,
-              shadowColor: const Color(0x30132D60),
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(25),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: SingleChildScrollView(
-                controller: scroll,
-                padding: const EdgeInsets.fromLTRB(18, 9, 18, 16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Center(
-                      child: Container(
-                        width: 36,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: const Color(0xffd4dbea),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 11),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            tr('Emergency Ambulance'),
-                            style: const TextStyle(
-                              fontSize: 20,
-                              fontWeight: FontWeight.w800,
-                              color: navy,
-                            ),
-                          ),
-                        ),
-                        if (sandbox) small(tr('Sandbox')),
-                      ],
-                    ),
-                    if (sandbox) small(tr('Fictional requests only')),
-                    if (pinningHospital)
-                      Text(tr('Tap the hospital location on the map.')),
-                    if (gps || sending) const LinearProgressIndicator(),
-                    if (advisory != null) note(tr(advisory!)),
-                    if (request != null && (!choosingVehicle || ongoing))
-                      tripStatus(state, trip, vehicle),
-                    if (booking)
-                      choosingVehicle
-                          ? vehicleFields(frozen)
-                          : pickupFields(p, frozen),
-                    if (!s.signedIn)
-                      TextButton(
-                        onPressed: () => go(context, 'login'),
-                        child: Text(tr('Sign in for partner dispatch')),
-                      )
-                    else if (configResolved && !enabled && !ongoing)
-                      note(
-                        tr(
-                          'Live partner dispatch has not been enabled on this server. For urgent help, call 999.',
-                        ),
-                      ),
-                    if (sandbox)
-                      TextButton(
-                        onPressed: openPortal,
-                        child: Text(tr('Open Partner Operations')),
-                      ),
-                    TextButton.icon(
-                      onPressed: sending || refreshing
-                          ? null
-                          : () => refresh(manual: true),
-                      icon: const Icon(Icons.refresh),
-                      label: Text(tr('Refresh status')),
-                    ),
-                    if (lastRefreshed != null && !refreshFailed)
-                      small(
-                        tr(
-                          'Last checked: ${TimeOfDay.fromDateTime(lastRefreshed!).format(context)}',
-                        ),
-                      ),
-                  ],
-                ),
+        ),
+        OutlinedButton.icon(
+          onPressed: frozen || checkingNear ? null : nearby,
+          icon: const Icon(Icons.home_work_outlined),
+          label: Text(st('কাছের সেবাকেন্দ্র দেখুন', 'See nearby centers')),
+        ),
+        if (near != null && near!.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              st(
+                'এখন কাছে কোনো সেবাকেন্দ্র অনলাইনে নেই।',
+                'No center is online nearby right now.',
               ),
             ),
           ),
+        for (final org in near ?? const <Map<String, dynamic>>[])
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.home_work, color: sosGreen),
+            title: Text(org['name'].toString()),
+            subtitle: Text(
+              st(
+                'সোজা দূরত্ব ${sn(org['distance_km'])} কিমি · উপযুক্ত অ্যাম্বুলেন্স ${sn(org['reported_available'])}টি',
+                '${org['distance_km']} km in a straight line · ${org['reported_available']} suitable ambulance(s)',
+              ),
+            ),
+          ),
+      ],
+    ),
+    Text(
+      st(
+        'অনুরোধ করলে আপনার অবস্থান, নম্বর ও এই তথ্য অ্যাম্বুলেন্স সেবাকেন্দ্রকে জানানো হবে। একটি কেন্দ্র না পারলে আরেকটিকে জানানো হবে।',
+        'Requesting shares your location, number and these details with an ambulance center, and with another if the first cannot help.',
+      ),
+      style: Theme.of(context).textTheme.bodySmall,
+    ),
+  ];
+
+  Widget call999() => FilledButton.icon(
+    style: FilledButton.styleFrom(backgroundColor: sosRed),
+    onPressed: () => dial('999'),
+    icon: const Icon(Icons.call, size: 26),
+    label: Text(st('৯৯৯-এ কল করুন', 'Call 999')),
+  );
+
+  /// Scrolling content, and the actions that always stay visible under it.
+  (List<Widget>, List<Widget>) panel(BuildContext context, bool authed) {
+    final state = request?['status'] as String?;
+    final text = Theme.of(context).textTheme;
+    if (request != null && isActive(state)) {
+      final driver = (request!['assignment'] as Map?)?['driver'] as Map?;
+      final driverPhone = driver?['phone']?.toString() ?? '';
+      return (
+        [
+          SosTripView(
+            request: request!,
+            road: road,
+            roadFresh:
+                roadAt != null &&
+                DateTime.now().difference(roadAt!) <
+                    const Duration(seconds: 60),
+            live: vehicleLive,
+            gpsAge: lastVehicleAt == null
+                ? null
+                : (serverNow - lastVehicleAt!).clamp(0, 86400),
+            onCall: dial,
+          ),
+          if (state != 'cancel_requested')
+            TextButton(
+              onPressed: sending || !authed ? null : cancel,
+              child: Text(st('অনুরোধ বাতিল করুন', 'Cancel request')),
+            ),
+          if (!authed)
+            OutlinedButton(
+              onPressed: () => go(context, 'login'),
+              child: Text(
+                st('নতুন খবর পেতে লগইন করুন', 'Sign in for live updates'),
+              ),
+            ),
         ],
+        [
+          if (state != 'awaiting_driver' && driverPhone.isNotEmpty)
+            FilledButton.icon(
+              onPressed: () => dial(driverPhone),
+              style: FilledButton.styleFrom(backgroundColor: sosGreen),
+              icon: const Icon(Icons.call),
+              label: Text(st('চালককে কল করুন', 'Call driver')),
+            ),
+        ],
+      );
+    }
+    if (request != null && resultId == request!['id'] && draft == null) {
+      final failed = state == 'no_coverage';
+      return (
+        [SosResultView(request: request!, sandbox: sandbox)],
+        [
+          if (failed) call999(),
+          OutlinedButton(
+            onPressed: () => setState(() {
+              resultId = null;
+              confirming = pickup != null && failed;
+            }),
+            child: Text(
+              failed
+                  ? st('আবার চেষ্টা করুন', 'Try again')
+                  : st('নতুন অনুরোধ', 'New request'),
+            ),
+          ),
+        ],
+      );
+    }
+    if (!configResolved) {
+      return refreshFailed
+          ? (
+              [
+                Text(
+                  st('সংযোগ পাওয়া যাচ্ছে না', 'No connection'),
+                  style: text.headlineSmall,
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  st(
+                    'ইন্টারনেট দেখে আবার চেষ্টা করুন। জরুরি হলে এখনই ৯৯৯-এ কল করুন।',
+                    'Check your internet and try again. In an emergency, call 999 now.',
+                  ),
+                ),
+              ],
+              [
+                call999(),
+                OutlinedButton(
+                  onPressed: refreshing ? null : refresh,
+                  child: Text(st('আবার চেষ্টা করুন', 'Try again')),
+                ),
+              ],
+            )
+          : (
+              [
+                Text(st('একটু অপেক্ষা করুন…', 'One moment…')),
+                const SizedBox(height: 12),
+                const LinearProgressIndicator(),
+              ],
+              const [],
+            );
+    }
+    if (!authed) {
+      return (
+        [
+          Text(
+            st('অ্যাম্বুলেন্স ডাকতে লগইন করুন', 'Sign in to request'),
+            style: text.headlineSmall,
+          ),
+          const SizedBox(height: 6),
+          Text(
+            st(
+              'জরুরি হলে লগইন ছাড়াই ৯৯৯-এ কল করতে পারেন।',
+              'In an emergency you can call 999 without signing in.',
+            ),
+          ),
+        ],
+        [
+          call999(),
+          OutlinedButton(
+            onPressed: () => go(context, 'login'),
+            child: Text(st('লগইন করুন', 'Sign in')),
+          ),
+        ],
+      );
+    }
+    if (!enabled) {
+      return (
+        [
+          Text(
+            st('এই সেবা এখন চালু নেই', 'This service is not available now'),
+            style: text.headlineSmall,
+          ),
+          const SizedBox(height: 6),
+          Text(
+            st(
+              'Med.ai থেকে এখন অ্যাম্বুলেন্স ডাকা যাচ্ছে না। জরুরি হলে ৯৯৯-এ কল করুন।',
+              'Ambulances cannot be requested through Med.ai right now. In an emergency, call 999.',
+            ),
+          ),
+        ],
+        [call999()],
+      );
+    }
+    if (!confirming && draft == null) {
+      return (
+        locationStep(context),
+        [
+          FilledButton(
+            onPressed: gps
+                ? null
+                : pickup == null
+                ? (gpsSettings == null ? locate : openGpsSettings)
+                : () => setState(() => confirming = true),
+            child: Text(
+              pickup == null
+                  ? (gpsSettings == null
+                        ? st('আমার অবস্থান খুঁজুন', 'Find my location')
+                        : st('লোকেশন চালু করুন', 'Turn on location'))
+                  : st('এই জায়গা ঠিক আছে', 'This location is correct'),
+            ),
+          ),
+        ],
+      );
+    }
+    return (
+      requestStep(context, sending || draft != null),
+      [
+        FilledButton.icon(
+          style: FilledButton.styleFrom(backgroundColor: sosRed),
+          onPressed: sending ? null : send,
+          icon: const Icon(Icons.emergency, size: 26),
+          label: Text(
+            sending
+                ? st('পাঠানো হচ্ছে…', 'Sending…')
+                : draft != null
+                ? st('আবার পাঠান', 'Send again')
+                : st('অ্যাম্বুলেন্স ডাকুন', 'Request ambulance'),
+          ),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
+    valueListenable: SosLanguage.bangla,
+    builder: (context, _, _) => Theme(
+      data: sosTheme(context),
+      child: Builder(builder: screen),
+    ),
+  );
+
+  Widget screen(BuildContext context) {
+    final s = Scope.of(context);
+    final authed = s.signedIn && !s.needsSignIn;
+    final state = request?['status'] as String?;
+    final ongoing = isActive(state);
+    final trip = request?['assignment'] as Map?;
+    final live = ongoing && vehicleLive;
+    final at = ongoing ? request!['pickup'] as Map? : null;
+    final spot = ongoing ? (at == null ? null : point(at)) : pickup;
+    final hospital = (ongoing ? request!['destination'] : destination) as Map?;
+    final hospitalPin = hospital?['pin'] as Map?;
+    final org = ongoing ? request!['org'] as Map? : null;
+    final movable =
+        authed && enabled && !ongoing && !confirming && draft == null;
+    final typing = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final (content, actions) = panel(context, authed);
+    final age = lastRefreshed == null
+        ? null
+        : agoText(DateTime.now().difference(lastRefreshed!).inSeconds);
+    return Scaffold(
+      backgroundColor: Colors.white,
+      bottomNavigationBar: typing || !authed
+          ? null
+          : const SafeArea(top: false, child: BottomBar(tab: 0)),
+      body: SafeArea(
+        bottom: !authed || typing,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 620),
+            child: LayoutBuilder(
+              builder: (context, box) => Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  topBar(context),
+                  if (sandbox)
+                    Container(
+                      color: const Color(0xffffe08a),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 5,
+                      ),
+                      child: Text(
+                        st(
+                          'পরীক্ষামূলক: আসল অ্যাম্বুলেন্স আসবে না',
+                          'TEST MODE: no real ambulance will come',
+                        ),
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: sosInk,
+                        ),
+                      ),
+                    ),
+                  if (!typing)
+                    Expanded(
+                      child: MedAiTrackingMap(
+                        pickup: spot,
+                        destination: hospitalPin == null
+                            ? null
+                            : point(hospitalPin),
+                        center: org?['lat'] is num ? point(org!) : null,
+                        vehicle: ongoing && trip != null ? lastVehicle : null,
+                        vehicleFresh: live,
+                        headingTo:
+                            state == 'onboard' || state == 'cancel_requested'
+                            ? (hospitalPin == null ? null : point(hospitalPin))
+                            : spot,
+                        route: live ? road.points : const [],
+                        accuracy: ongoing
+                            ? (at?['accuracy'] as num?)?.toDouble()
+                            : accuracy,
+                        tiles: mapTiles,
+                        credit: mapCredit,
+                        onLocate: movable ? locate : null,
+                        locating: gps,
+                        // Without streets a tap would be a guess.
+                        onPickupChanged: movable && mapTiles != null
+                            ? (pin) => setPin(pin)
+                            : null,
+                      ),
+                    ),
+                  // While typing the map is hidden and this panel fills the rest.
+                  Flexible(
+                    flex: typing ? 1 : 0,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxHeight: typing
+                            ? box.maxHeight
+                            : box.maxHeight * (ongoing ? .56 : .66),
+                      ),
+                      child: Material(
+                        color: Colors.white,
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(18, 0, 18, 10),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Flexible(
+                                child: SingleChildScrollView(
+                                  controller: scroll,
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      if (refreshFailed && configResolved)
+                                        SosNotice(
+                                          age == null
+                                              ? st(
+                                                  'সংযোগ নেই। এই তথ্য পুরোনো হতে পারে।',
+                                                  'No connection. This may be out of date.',
+                                                )
+                                              : st(
+                                                  'সংযোগ নেই। শেষ খবর $age।',
+                                                  'No connection. Last update $age.',
+                                                ),
+                                        ),
+                                      if (advisory != null)
+                                        SosNotice(advisory!),
+                                      ...content,
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              for (final action in actions) ...[
+                                const SizedBox(height: 8),
+                                action,
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
-}
 
-class _PickupAddressPicker extends StatefulWidget {
-  const _PickupAddressPicker({
-    required this.initial,
-    required this.api,
-    required this.searchEnabled,
-  });
-  final String initial;
-  final Api api;
-  final bool searchEnabled;
-
-  @override
-  State<_PickupAddressPicker> createState() => _PickupAddressPickerState();
-}
-
-class _PickupAddressPickerState extends State<_PickupAddressPicker> {
-  late final field = TextEditingController(text: widget.initial);
-  List<Map> results = [];
-  bool searching = false;
-  String? error;
-
-  Future<void> search() async {
-    final query = field.text.trim();
-    if (!widget.searchEnabled || searching || query.length < 3) return;
-    setState(() {
-      searching = true;
-      results = [];
-      error = null;
-    });
-    try {
-      final data =
-          await widget.api
-                  .request('POST', '/sos/pickup/search', {'address': query})
-                  .timeout(const Duration(seconds: 6))
-              as List;
-      if (mounted && query == field.text.trim()) {
-        setState(() {
-          results = data.cast<Map>();
-          if (results.isEmpty) error = 'No matching addresses found.';
-        });
-      }
-    } catch (_) {
-      if (mounted) setState(() => error = 'Address search could not load.');
-    } finally {
-      if (mounted) setState(() => searching = false);
-    }
-  }
-
-  @override
-  void dispose() {
-    field.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-    child: FractionallySizedBox(
-      heightFactor: .82,
-      child: SafeArea(
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: TextField(
-                controller: field,
-                maxLength: 220,
-                onChanged: (_) => setState(() {
-                  results = [];
-                  error = null;
-                }),
-                onSubmitted: (_) => search(),
-                decoration: InputDecoration(
-                  labelText: tr('Pickup address or landmark'),
-                  suffixIcon: widget.searchEnabled
-                      ? IconButton(
-                          tooltip: tr('Search pickup address'),
-                          onPressed: searching || field.text.trim().length < 3
-                              ? null
-                              : search,
-                          icon: const Icon(Icons.search),
-                        )
-                      : null,
+  // Large text is capped here only, so 999 always fits at full size.
+  Widget topBar(BuildContext context) => MediaQuery.withClampedTextScaling(
+    maxScaleFactor: 1.15,
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(4, 5, 10, 5),
+      child: Row(
+        children: [
+          IconButton(
+            tooltip: st('ফিরে যান', 'Back'),
+            onPressed: () => Navigator.canPop(context)
+                ? Navigator.pop(context)
+                : home(context),
+            icon: const Icon(Icons.arrow_back, color: sosInk, size: 28),
+          ),
+          TextButton(
+            onPressed: SosLanguage.toggle,
+            child: Text(SosLanguage.bangla.value ? 'English' : 'বাংলা'),
+          ),
+          PopupMenuButton<String>(
+            tooltip: st('আরও', 'More'),
+            iconColor: sosInk,
+            onSelected: (_) => openPortal(),
+            itemBuilder: (_) => [
+              PopupMenuItem(
+                value: 'portal',
+                child: Text(
+                  st('অ্যাম্বুলেন্স কর্মীদের পাতা', 'Ambulance staff page'),
                 ),
               ),
+            ],
+          ),
+          const Spacer(),
+          FilledButton.icon(
+            style: FilledButton.styleFrom(
+              backgroundColor: sosRed,
+              minimumSize: const Size(104, 50),
+              padding: const EdgeInsets.symmetric(horizontal: 16),
             ),
-            if (searching) const LinearProgressIndicator(),
-            if (error != null) Text(tr(error!)),
-            if (!widget.searchEnabled)
-              Text(tr('Enter a landmark and confirm its pin on the map.')),
-            Expanded(
-              child: ListView(
-                children: [
-                  for (final match in results)
-                    ListTile(
-                      leading: const Icon(Icons.place_outlined),
-                      title: Text(match['address'].toString()),
-                      onTap: () => Navigator.pop(
-                        context,
-                        Map<String, dynamic>.from(match),
-                      ),
-                    ),
-                ],
-              ),
+            onPressed: () => dial('999'),
+            icon: const Icon(Icons.call, size: 24),
+            label: Text(
+              st('৯৯৯', '999'),
+              semanticsLabel: st('৯৯৯-এ কল করুন', 'Call 999'),
             ),
-            FilledButton(
-              onPressed: () =>
-                  Navigator.pop(context, {'address': field.text.trim()}),
-              child: Text(tr('Use landmark and map pin')),
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
-}
-
-class _HospitalPicker extends StatefulWidget {
-  const _HospitalPicker({
-    required this.api,
-    required this.channel,
-    this.initial,
-  });
-
-  final Api api;
-  final MethodChannel channel;
-  final Map<String, dynamic>? initial;
-
-  @override
-  State<_HospitalPicker> createState() => _HospitalPickerState();
-}
-
-class _HospitalPickerState extends State<_HospitalPicker> {
-  late final name = TextEditingController(
-    text: widget.initial?['name'] as String?,
-  );
-  Timer? debounce;
-  List<Map> results = [];
-  bool loading = true, failed = false, listening = false;
-  int revision = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    search();
-  }
-
-  void search({bool wait = false}) {
-    debounce?.cancel();
-    final version = ++revision;
-    final q = Uri.encodeQueryComponent(name.text.trim());
-    setState(() {
-      loading = true;
-      failed = false;
-      results = [];
-    });
-    Future<void> load() async {
-      try {
-        final response =
-            await widget.api
-                    .request('GET', '/sos/destinations?q=$q')
-                    .timeout(const Duration(seconds: 5))
-                as List;
-        if (mounted && version == revision) {
-          setState(() => results = response.cast<Map>());
-        }
-      } catch (_) {
-        if (mounted && version == revision) setState(() => failed = true);
-      } finally {
-        if (mounted && version == revision) setState(() => loading = false);
-      }
-    }
-
-    if (wait) {
-      debounce = Timer(const Duration(milliseconds: 300), load);
-    } else {
-      unawaited(load());
-    }
-  }
-
-  Future<void> dictate() async {
-    final language = UiLanguage.locale.value.languageCode == 'bn'
-        ? 'bn-BD'
-        : 'en-US';
-    setState(() => listening = true);
-    try {
-      final spoken = (await widget.channel.invokeMethod<String>(
-        'dictate',
-        language,
-      ))?.trim();
-      if (!mounted || spoken == null || spoken.isEmpty) return;
-      name.text = spoken.length > 220 ? spoken.substring(0, 220) : spoken;
-      search();
-    } catch (_) {
-      if (mounted)
-        message(
-          context,
-          tr('Voice unavailable'),
-          tr('Type the hospital name to continue.'),
-        );
-    } finally {
-      if (mounted) setState(() => listening = false);
-    }
-  }
-
-  @override
-  void dispose() {
-    debounce?.cancel();
-    name.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-    child: FractionallySizedBox(
-      heightFactor: .82,
-      child: SafeArea(
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: TextField(
-                controller: name,
-                maxLength: 220,
-                onChanged: (_) => search(wait: true),
-                decoration: InputDecoration(
-                  labelText: tr('Search or enter hospital name'),
-                  helperText: tr(
-                    'Your speech provider may process voice input online.',
-                  ),
-                  helperMaxLines: 2,
-                  prefixIcon: const Icon(Icons.search),
-                  suffixIcon: IconButton(
-                    tooltip: tr('Dictate hospital name'),
-                    onPressed: listening ? null : dictate,
-                    icon: const Icon(Icons.mic_none),
-                  ),
-                ),
-              ),
-            ),
-            if (loading) const LinearProgressIndicator(),
-            if (failed)
-              Text(tr('Hospital directory unavailable. You can enter a name.')),
-            Expanded(
-              child: ListView(
-                children: [
-                  for (final hospital in results)
-                    ListTile(
-                      leading: const Icon(Icons.local_hospital_outlined),
-                      title: Text(hospital['name'].toString()),
-                      subtitle: Text(hospital['address']?.toString() ?? ''),
-                      onTap: () => Navigator.pop(context, <String, dynamic>{
-                        'name': hospital['name'],
-                        if (hospital['id'] != null)
-                          'hospital_id': hospital['id'],
-                        if (hospital['address'] != null)
-                          'address': hospital['address'],
-                        'pin': {'lat': hospital['lat'], 'lng': hospital['lng']},
-                      }),
-                    ),
-                ],
-              ),
-            ),
-            OverflowBar(
-              alignment: MainAxisAlignment.center,
-              children: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context, <String, dynamic>{}),
-                  child: Text(tr('No destination')),
-                ),
-                FilledButton(
-                  onPressed: name.text.trim().isEmpty
-                      ? null
-                      : () {
-                          Navigator.pop(context, <String, dynamic>{
-                            'name': name.text.trim(),
-                            if (widget.initial?['name'] == name.text.trim() &&
-                                widget.initial?['pin'] != null)
-                              'pin': widget.initial!['pin'],
-                          });
-                        },
-                  child: Text(tr('Use hospital name')),
-                ),
-              ],
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     ),
   );

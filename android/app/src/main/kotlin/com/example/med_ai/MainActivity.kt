@@ -1,6 +1,7 @@
 package com.example.med_ai
 
 import android.content.Intent
+import android.net.Uri
 import android.speech.RecognizerIntent
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -12,6 +13,21 @@ private var medaiSpeechResult: MethodChannel.Result? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        // Opens the default dialer with the number filled in. It never places the call.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "medai/dial")
+            .setMethodCallHandler { call, result ->
+                val number = call.arguments as? String
+                if (call.method != "dial" || number.isNullOrEmpty()) {
+                    result.notImplemented()
+                    return@setMethodCallHandler
+                }
+                try {
+                    startActivity(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", number, null)))
+                    result.success(true)
+                } catch (_: Exception) {
+                    result.success(false)
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "medai/voice")
             .setMethodCallHandler { call, result ->
                 if (call.method != "dictate") {

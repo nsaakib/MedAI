@@ -48,7 +48,12 @@ def road_to_pickup(base, location, pickup):
         coordinates = route['geometry']['coordinates']
         if 2 <= len(coordinates) <= 5000 and all(
                 -180 <= lng <= 180 and -90 <= lat <= 90 for lng, lat in coordinates):
-            return {'points': [{'lat': lat, 'lng': lng} for lng, lat in coordinates]}
+            result = {'points': [{'lat': lat, 'lng': lng} for lng, lat in coordinates]}
+            for key, source in (('distance_m', 'distance'), ('duration_s', 'duration')):
+                value = route.get(source)
+                if isinstance(value, (int, float)) and math.isfinite(value) and value >= 0:
+                    result[key] = round(value)
+            return result
     except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError):
         pass
     return {'points': []}

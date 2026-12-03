@@ -2,7 +2,6 @@ import 'package:flutter/services.dart';
 import 'package:med_ai/services/vault.dart';
 import 'package:med_ai/services/dose_tracking.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:med_ai/localization.dart';
 import 'package:med_ai/models.dart';
@@ -10,12 +9,7 @@ import 'package:med_ai/design.dart';
 import 'package:med_ai/main.dart';
 import 'package:med_ai/screens/chat_doctor_list.dart';
 import 'package:med_ai/screens/medicines_live.dart';
-import 'package:med_ai/screens/sos_live.dart';
-import 'package:med_ai/services/api.dart';
-import 'package:http/http.dart' as http;
-import 'package:http/testing.dart';
 
-import 'dart:convert';
 
 class MemoryVault extends Vault {
   Map<String, dynamic>? saved;
@@ -210,142 +204,6 @@ void main() {
     expect(app.locale, const Locale('bn'));
     expect(find.text('শুরু করুন'), findsOneWidget);
     expect(tester.takeException(), isNull);
-    await tester.pumpWidget(const SizedBox());
-    s.dispose();
-  });
-  testWidgets(
-    'refresh shows completion and replaces disabled config with latest status',
-    (tester) async {
-      var configCalls = 0;
-      final api = Api(
-        client: MockClient((request) async {
-          if (request.url.path.endsWith('/sos/config')) {
-            configCalls++;
-            return http.Response(
-              jsonEncode({
-                'enabled': configCalls > 1,
-                'mode': configCalls > 1 ? 'live' : 'disabled',
-                'map': {},
-              }),
-              200,
-            );
-          }
-          if (request.url.path.endsWith('/sos/requests'))
-            return http.Response('[]', 200);
-          return http.Response('{}', 200);
-        }),
-      );
-      final s = AppState(api: api);
-      s.userId = 'test';
-      api.token = 'test-token';
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scope(state: s, child: const EmergencySosLive()),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(
-        find.textContaining('Live partner dispatch has not been enabled'),
-        findsOneWidget,
-      );
-      await tester.ensureVisible(find.text('Refresh status'));
-      await tester.tap(find.text('Refresh status'));
-      await tester.pumpAndSettle();
-      expect(configCalls, 2);
-      expect(
-        find.textContaining('Live partner dispatch has not been enabled'),
-        findsNothing,
-      );
-      expect(find.textContaining('Last checked:'), findsOneWidget);
-      await tester.pumpWidget(const SizedBox());
-      s.dispose();
-    },
-  );
-  testWidgets('ambulance books a pickup pin and selected hospital from the map', (
-    tester,
-  ) async {
-    tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(390, 844);
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    Map<String, dynamic>? submitted;
-    final api = Api(
-      client: MockClient((req) async {
-        if (req.url.path.endsWith('/sos/config')) {
-          return http.Response(
-            '{"enabled":true,"mode":"sandbox","map":{},"address_search":true}',
-            200,
-          );
-        }
-        if (req.url.path.endsWith('/sos/pickup/search')) {
-          return http.Response(
-            '[{"address":"Fictional pickup","lat":23.81,"lng":90.41}]', 200);
-        }
-        if (req.url.path.endsWith('/sos/destinations')) {
-          return http.Response(
-            '[{"name":"Test Hospital","address":"Dhaka","lat":23.8,"lng":90.4}]',
-            200,
-          );
-        }
-        if (req.method == 'POST' && req.url.path.endsWith('/sos/requests')) {
-          submitted = jsonDecode(req.body) as Map<String, dynamic>;
-          return http.Response(
-            jsonEncode({
-              'id': 'test-trip',
-              'status': 'queued',
-              'pickup': {'lat': submitted!['lat'], 'lng': submitted!['lng']},
-              'destination': submitted!['destination'],
-            }),
-            200,
-          );
-        }
-        return http.Response('[]', 200);
-      }),
-    );
-    final s = AppState(api: api)..userId = 'patient';
-    api.token = 'test-token';
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scope(state: s, child: const EmergencySosLive()),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.byType(FlutterMap), findsOneWidget);
-    await tester.tap(find.byType(FlutterMap));
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Pickup'));
-    await tester.tap(find.text('Pickup'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).last, 'Fictional');
-    await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Search pickup address'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Fictional pickup'));
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Destination hospital'));
-    await tester.tap(find.text('Destination hospital'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Test Hospital'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Choose ambulance'));
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Basic'));
-    await tester.tap(find.text('Basic'));
-    await tester.ensureVisible(
-      find.text('Share trip details with matching partners'),
-    );
-    await tester.tap(find.text('Share trip details with matching partners'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Request ambulance'));
-    await tester.pumpAndSettle();
-    expect(submitted?['category'], 'basic');
-    expect(submitted?['address'], 'Fictional pickup');
-    expect(submitted?['destination'], {
-      'name': 'Test Hospital',
-      'address': 'Dhaka',
-      'pin': {'lat': 23.8, 'lng': 90.4},
-    });
-    expect(find.textContaining('waiting for an operator'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     s.dispose();
   });

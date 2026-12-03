@@ -99,7 +99,7 @@ def test_hospital_approval_and_pickup_route(tmp_path, monkeypatch):
             pass
 
         def json(self):
-            return {'routes':[{'geometry':{'coordinates':[[90.41,23.79],[90.405,23.784],[90.4,23.78]]}}]}
+            return {'routes':[{'distance':1840.4,'duration':301.6,'geometry':{'coordinates':[[90.41,23.79],[90.405,23.784],[90.4,23.78]]}}]}
 
     def route(url, **kwargs):
         assert url=='https://routing.example.test/route/v1/driving/90.410000,23.790000;90.400000,23.780000'
@@ -107,7 +107,9 @@ def test_hospital_approval_and_pickup_route(tmp_path, monkeypatch):
         return RouterResponse()
 
     monkeypatch.setattr(sos_route.httpx,'get',route)
-    assert c.get(path,headers=patient).json()['points'][1]=={'lat':23.784,'lng':90.405}
+    found=c.get(path,headers=patient).json()
+    assert found['points'][1]=={'lat':23.784,'lng':90.405}
+    assert (found['distance_m'],found['duration_s'])==(1840,302)
     with app.state.store.db() as db:
         db.execute('UPDATE sos_gps SET recorded=? WHERE vehicle_id=?',(now()-36,p[4]))
     assert c.get(path,headers=patient).json()=={'points':[]}
@@ -318,3 +320,21 @@ def test_operator_cannot_take_scarce_vehicle_when_other_matching_vehicle_exists(
     assert reserve(c,main,right).status_code==200
     assert c.post(main[2]+'/requests/'+left['id']+'/assign',headers=main[0],
                   json={'vehicle_id':another[4]}).status_code==200
+
+
+def test_tile_url_accepts_only_a_plain_provider_key(monkeypatch):
+    from app.map_policy import map_config
+
+    monkeypatch.setenv('MEDAI_TILE_ATTRIBUTION','OpenStreetMap contributors')
+    base='https://tiles.example.test/{z}/{x}/{y}.png'
+    for url,allowed in ((base,True),(base+'?api_key=abcd-1234-efgh',True),
+                        (base+'?api_key=',False),(base+'?api_key=abcd1234&x=1',False),
+                        (base+'?token=abcd1234',False),('http'+base[5:],False)):
+        monkeypatch.setenv('MEDAI_TILE_URL',url)
+        assert (map_config()['tiles']==url)==allowed
+
+
+def test_sandbox_has_no_simulated_fleet(tmp_path):
+    app,c=client_for(tmp_path)
+    assert app.state.sos_sandbox
+    assert c.get('/api/ambulance-simulation/demo/fleet',headers=account(c,'patient')).status_code==404

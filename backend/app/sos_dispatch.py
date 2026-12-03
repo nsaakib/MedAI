@@ -17,6 +17,8 @@ from .core import now, uid
 from .sos_route import pickup_durations, provider_base, road_to_pickup, routing_base, search_pickup
 
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS sos_must_change(
+ user_id TEXT PRIMARY KEY REFERENCES users(id), created INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS sos_orgs(
  id TEXT PRIMARY KEY, verified INTEGER NOT NULL DEFAULT 0, payload BLOB NOT NULL);
 CREATE TABLE IF NOT EXISTS sos_members(
@@ -386,6 +388,8 @@ def register_sos(app, store, auth):
     # Care recovery: sandbox only exists in the loopback test runner.
     from .partner_signup import register_partner_signup
     register_partner_signup(app, store, auth)
+    from .partner_fleet import register_partner_fleet
+    register_partner_fleet(app, store, auth)
     sandbox = app.state.sos_sandbox
     def intake_enabled():
         return sandbox or enabled()
@@ -413,6 +417,9 @@ def register_sos(app, store, auth):
             WHERE m.user_id=? AND m.org_id=? AND m.role=? AND m.verified=1 AND o.verified=1""",
             (user,org,role)).fetchone():
             fail(404,'No authorized dispatch record')
+        # A driver given a one-time password must choose their own before any dispatch work.
+        if role=='driver' and db.execute('SELECT 1 FROM sos_must_change WHERE user_id=?',(user,)).fetchone():
+            fail(403,'Set a new password before using the driver workspace.')
 
     def detail(db,r,mode):
         data=store.decrypt(r['payload'])
@@ -473,6 +480,14 @@ def register_sos(app, store, auth):
     @app.get('/sos/portal.css',include_in_schema=False)
     def css():
         return FileResponse(WEB/'portal.css', media_type='text/css')
+
+    FONTS={'Inter.ttf','NotoSansBengali.ttf'}
+
+    @app.get('/sos/fonts/{name}',include_in_schema=False)
+    def font(name:str):
+        if name not in FONTS: fail(404,'Not found')
+        return FileResponse(Path(__file__).resolve().parents[2]/'assets'/name, media_type='font/ttf',
+                            headers={'Cache-Control':'public, max-age=604800'})
 
     @app.get('/api/sos/config')
     def config():

@@ -34,7 +34,7 @@ Not done yet:
 
 Tested on a Samsung A52 (Android 14) with the local sandbox on 2026-12-03: GPS, request, assignment, tracking, stale GPS, server outage and recovery, app restart, completion and cancellation. Driver movement was scripted test data. After their fixes, the owner confirmed 999 opens the dialer directly, and "Turn on location" was tested on the phone with location off and with the permission permanently denied. Not yet checked on the phone: address search, road ETA and calling a driver.
 
-## Phase 2 (waiting for approval)
+## Phase 2 (approved, commit ce10add)
 
 Built and covered by automated tests:
 
@@ -43,6 +43,30 @@ Built and covered by automated tests:
 - Straight-line distance, shown only while the ambulance position is live, and labelled as straight-line.
 - Separate messages for location switched off and for the location permission refused.
 - Clearer wording for the address and landmark note.
+
+## Phase 3 (approved)
+
+Decisions made by the owner on 2026-12-03:
+
+| Topic | Decision |
+|---|---|
+| Fleet verification | Ambulances and drivers added by a **Med.ai-verified** organization can receive emergencies immediately. An unverified organization still receives nothing. Every add, edit, reset and (de)activation is written to the audit log. |
+| Driver sign-in | The operator creates the driver's login with the driver's mobile number. The portal shows a one-time password once. The driver must choose their own password before any dispatch work, and a password reset signs the driver out. |
+| Portal language | Bangla first, with an English switch. |
+| Portal design | Redesigned in the style of the owner's example: a sidebar, a top bar with search (Ctrl K), a light, system or dark theme, the bell and an avatar menu, a greeting card and status cards. |
+
+Built and tested (backend tests and a headless browser run in the sandbox):
+
+- Organization profile: view and edit the name, address, phone and location.
+- Drivers: add, reset password, deactivate and reactivate. A driver on an active trip can't be deactivated.
+- Ambulances: add and edit the registration, category, equipment, driver and notes. A new ambulance starts offline, each driver drives one ambulance, a registration can't be enrolled twice, and an ambulance on a trip can't be edited.
+- Driver sign-in with a mobile number, and the first-sign-in password change.
+- The existing dispatch board, request actions, maps, history, availability and driver trip flow inside the new design.
+
+Not done:
+
+- Messages coming from the server (errors) are still in English.
+- Not yet checked on the phone's browser.
 
 ## Free now, or needs funding
 

@@ -25,7 +25,7 @@ adb reverse --list
 flutter run --dart-define=API_BASE_URL=http://127.0.0.1:18000
 ```
 
-Open [Partner Operations](http://127.0.0.1:8000/sos/portal) on the PC. Use separate fictional patient, operator, and driver sessions. The sandbox partner form can provision a test driver. Sign in with that driver in a second browser profile or tab. On a USB-connected phone, the portal is at [the reversed loopback address](http://127.0.0.1:18000/sos/portal). The sandbox launcher requires its existing database key and starts with OCR disabled. If the phone had a session against a different backend, sign in against the sandbox.
+Open [Partner Operations](http://127.0.0.1:8000/sos/portal) on the PC. Use separate fictional patient, operator, and driver sessions. The sandbox partner form can provision a test driver. Operators add more drivers under **চালক / Drivers**: a sandbox driver's mobile number must be `0170000000X`, and the one-time password is shown only once. The driver signs in with that mobile number and must choose a new password first. Add ambulances under **অ্যাম্বুলেন্স / Ambulances**. They start offline. Sign in with a driver in a second browser profile or tab. Requests only reach an organization whose operator has had the portal open within the last 90 seconds. On a USB-connected phone, the portal is at [the reversed loopback address](http://127.0.0.1:18000/sos/portal). The sandbox launcher requires its existing database key and starts with OCR disabled. If the phone had a session against a different backend, sign in against the sandbox.
 
 Check the PC health endpoints before reinstalling. The config response should show `mode=sandbox`, `ambulance_flow=2`, and a tile source.
 

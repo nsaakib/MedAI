@@ -1,64 +1,104 @@
 <!doctype html>
-<html lang="en">
+<html lang="bn" data-theme="dark">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Med.ai · Ambulance dispatch</title>
+<title>Med.ai · অ্যাম্বুলেন্স পার্টনার পোর্টাল</title>
 <link rel="stylesheet" href="/sos/portal.css">
 <script src="/sos/portal.js" defer></script>
 </head>
 <body>
-<header><div><span class="brand">Med.ai / Partner operations</span><h1>Ambulance dispatch</h1></div><a id="live-call" class="call" href="tel:999">Call 999</a></header>
-<main>
-<p class="banner" id="notice" role="status">Sign in with your verified Med.ai dispatch account.</p>
-<form id="login" class="card">
-<h2>Staff and driver sign-in</h2>
-<p class="muted">Use your partner or driver account to open your assigned workspace.</p>
-<label>Email<input name="email" type="email" autocomplete="username" required></label>
-<label>Password<input name="password" type="password" autocomplete="current-password" required></label>
-<button>Sign in</button>
-<button type="button" id="open-signup" class="ghost">Sign up</button>
-</form>
-<form id="signup" class="card" hidden>
-<h2>Register a partner organization</h2>
-<p id="signup-help">An administrator must verify the organization before dispatch access is granted.</p>
-<label>Full name<input name="name" autocomplete="name" required minlength="2" maxlength="120"></label>
-<label class="new-account">Email<input name="email" type="email" autocomplete="username" required></label>
-<label class="new-account">Password (10 characters or more)<input name="password" type="password" autocomplete="new-password" required minlength="10" maxlength="256"></label>
-<label>Organization name<input name="organization" required minlength="2" maxlength="120"></label>
-<label>Dispatch address<input name="address" required minlength="4" maxlength="220"></label>
-<label>Operations phone<input name="phone" type="tel" required maxlength="20"></label>
-<label>Latitude<input name="lat" type="number" step="any" min="-90" max="90" required></label>
-<label>Longitude<input name="lng" type="number" step="any" min="-180" max="180" required></label>
-<button type="submit">Submit registration</button>
-<button type="button" id="back-login" class="ghost">Back to sign in</button>
-</form>
-<section class="card" id="driver-created" hidden>
-<h2>Sandbox driver account</h2>
-<p>Copy these one-time test credentials and use them in a separate tab or window. Keep this operator tab open. The test vehicle is already marked available.</p>
-<pre id="driver-credentials"></pre>
-</section>
+<a class="skip" href="#main" data-t="skip">Skip to content</a>
 
-<section id="workspace" hidden>
-<div class="workspace-layout">
-<aside class="workspace-nav">
-<strong>Operations</strong>
-<nav id="operator-nav" aria-label="Dispatch views">
-<button type="button" data-view="overview" aria-current="page">Overview</button>
-<button type="button" data-view="queue">Request queue</button>
-<button type="button" data-view="fleet">Fleet</button>
-<button type="button" data-view="history">History</button>
-</nav>
-</aside>
-<div class="workspace-main">
-<div class="toolbar">
-<label id="search-field">Search <input id="dispatch-search" type="search" placeholder="Requests or vehicles"></label>
-<label>Organization and role <select id="role"></select></label>
-<button id="refresh">Refresh</button><button id="logout" class="ghost">Sign out</button>
+<!-- Signed out: sign in and organization registration -->
+<div id="gate" class="gate">
+  <div class="gate-top">
+    <div class="brand"><span class="logo" aria-hidden="true">✚</span><div><strong>Med.ai</strong><small data-t="brandSub">Ambulance partner portal</small></div></div>
+    <div class="gate-tools">
+      <button type="button" class="lang-toggle chip-button" data-lang-toggle>English</button>
+      <a id="gate-call" class="call-999" href="tel:999"><span aria-hidden="true">✆</span> <span data-t="call999">Call 999</span></a>
+    </div>
+  </div>
+  <p class="banner" id="notice" role="status" aria-live="polite"></p>
+  <form id="login" class="panel gate-card">
+    <h1 data-t="signInTitle">Staff and driver sign-in</h1>
+    <p class="muted" data-t="signInHelp">Operators use their email. Drivers use their mobile number.</p>
+    <label><span data-t="loginId">Email or mobile number</span><input name="email" autocomplete="username" required></label>
+    <label><span data-t="password">Password</span><input name="password" type="password" autocomplete="current-password" required></label>
+    <button class="primary-btn" data-t="signIn">Sign in</button>
+    <button type="button" id="open-signup" class="ghost-btn" data-t="registerOrg">Register an organization</button>
+  </form>
+  <form id="signup" class="panel gate-card" hidden>
+    <h1 data-t="signupTitle">Register a partner organization</h1>
+    <p id="signup-help" class="muted" data-t="signupHelp">Med.ai verifies every organization before it can receive emergencies.</p>
+    <label><span data-t="fullName">Your full name</span><input name="name" autocomplete="name" required minlength="2" maxlength="120"></label>
+    <label class="new-account"><span data-t="email">Email</span><input name="email" type="email" autocomplete="username" required></label>
+    <label class="new-account"><span data-t="newPassword">Password (10 characters or more)</span><input name="password" type="password" autocomplete="new-password" required minlength="10" maxlength="256"></label>
+    <label><span data-t="orgName">Organization name</span><input name="organization" required minlength="2" maxlength="120"></label>
+    <label><span data-t="dispatchAddress">Dispatch address</span><input name="address" required minlength="4" maxlength="220"></label>
+    <label><span data-t="opsPhone">Operations phone</span><input name="phone" type="tel" required maxlength="20"></label>
+    <div class="two">
+      <label><span data-t="lat">Latitude</span><input name="lat" type="number" step="any" min="-90" max="90" required></label>
+      <label><span data-t="lng">Longitude</span><input name="lng" type="number" step="any" min="-180" max="180" required></label>
+    </div>
+    <button type="button" class="ghost-btn" data-use-location data-t="useLocation">Use this device's location</button>
+    <button type="submit" class="primary-btn" data-t="submitRegistration">Submit registration</button>
+    <button type="button" id="back-login" class="ghost-btn" data-t="backToSignIn">Back to sign in</button>
+  </form>
+  <form id="password-form" class="panel gate-card" hidden>
+    <h1 data-t="setPasswordTitle">Choose your own password</h1>
+    <p class="muted" data-t="setPasswordHelp">You signed in with a one-time password. Choose a new one before you can take trips.</p>
+    <label><span data-t="oneTimePassword">One-time password</span><input name="current" type="password" autocomplete="current-password" required></label>
+    <label><span data-t="newPassword">Password (10 characters or more)</span><input name="new" type="password" autocomplete="new-password" required minlength="10" maxlength="256"></label>
+    <button class="primary-btn" data-t="savePassword">Save password</button>
+  </form>
 </div>
-<div id="active"></div>
+
+<!-- Signed in -->
+<div id="app" class="shell" hidden>
+  <aside class="sidebar" id="sidebar">
+    <div class="brand"><span class="logo" aria-hidden="true">✚</span><div><strong>Med.ai</strong><small data-t="brandSub">Ambulance partner portal</small></div></div>
+    <nav id="nav" aria-label="Portal"></nav>
+    <div class="sidebar-foot">
+      <a id="side-call" class="call-999 wide" href="tel:999"><span aria-hidden="true">✆</span> <span data-t="call999">Call 999</span></a>
+    </div>
+  </aside>
+  <div class="main-col">
+    <header class="topbar">
+      <button type="button" class="icon-btn menu-btn" id="menu-btn" aria-label="Menu" aria-controls="sidebar" aria-expanded="false">☰</button>
+      <label class="search" id="search-field"><span aria-hidden="true">⌕</span><input id="dispatch-search" type="search" data-tp="searchPlaceholder" placeholder="Search…"><kbd>Ctrl K</kbd></label>
+      <span id="conn" class="chip conn" aria-live="off"></span>
+      <div class="top-tools">
+        <select id="role" class="role-select" aria-label="Organization and role"></select>
+        <button type="button" class="lang-toggle chip-button" data-lang-toggle>English</button>
+        <div class="theme-toggle" role="group" aria-label="Theme">
+          <button type="button" data-theme-set="light" aria-label="Light">☀</button>
+          <button type="button" data-theme-set="system" aria-label="System">◐</button>
+          <button type="button" data-theme-set="dark" aria-label="Dark">☾</button>
+        </div>
+        <button type="button" class="icon-btn bell" id="bell" aria-label="Waiting requests"><span aria-hidden="true">🔔</span><b id="bell-count" hidden>0</b></button>
+        <div class="avatar-wrap">
+          <button type="button" class="avatar" id="avatar" aria-haspopup="menu" aria-expanded="false">?</button>
+          <div class="menu" id="avatar-menu" role="menu" hidden>
+            <p id="avatar-name" class="muted"></p>
+            <button type="button" role="menuitem" id="refresh" data-t="refresh">Refresh</button>
+            <button type="button" role="menuitem" id="logout" data-t="signOut">Sign out</button>
+          </div>
+        </div>
+      </div>
+    </header>
+    <main id="main" tabindex="-1">
+      <p class="banner" id="app-notice" role="status" aria-live="polite"></p>
+      <div id="active"></div>
+    </main>
+  </div>
 </div>
-</div>
-</section>
-</main>
+
+<dialog id="dialog" aria-labelledby="dialog-title">
+  <form method="dialog" class="dialog-body">
+    <h2 id="dialog-title"></h2>
+    <div id="dialog-content"></div>
+    <div class="row end" id="dialog-actions"></div>
+  </form>
+</dialog>
 </body>
 </html>

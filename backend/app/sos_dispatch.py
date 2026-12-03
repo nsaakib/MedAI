@@ -2,16 +2,19 @@
 import math
 import os
 import re
+from collections import OrderedDict
+from threading import Lock
 from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
 
-from fastapi import Depends, HTTPException, Response
+from fastapi import Depends, HTTPException, Query, Response
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from .map_policy import map_config
 from .core import now, uid
+from .sos_route import pickup_durations, provider_base, road_to_pickup, routing_base, search_pickup
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS sos_orgs(
@@ -31,6 +34,8 @@ CREATE TABLE IF NOT EXISTS sos_requests(
  deadline INTEGER NOT NULL, payload BLOB NOT NULL, UNIQUE(patient_id,request_key));
 CREATE UNIQUE INDEX IF NOT EXISTS sos_one_patient ON sos_requests(patient_id)
  WHERE status IN ('queued','awaiting_driver','dispatched','en_route','arrived','cancel_requested');
+CREATE UNIQUE INDEX IF NOT EXISTS sos_one_active_patient ON sos_requests(patient_id)
+ WHERE status IN ('queued','awaiting_driver','dispatched','en_route','arrived','onboard','cancel_requested');
 CREATE INDEX IF NOT EXISTS sos_org_queue ON sos_requests(org_id,status,created);
 CREATE TABLE IF NOT EXISTS sos_routing_reason(
  request_id TEXT PRIMARY KEY REFERENCES sos_requests(id), reason TEXT NOT NULL);
@@ -53,7 +58,7 @@ CREATE TABLE IF NOT EXISTS sos_outbox(
  id TEXT PRIMARY KEY REFERENCES sos_assignments(id), state TEXT NOT NULL,
  tries INTEGER NOT NULL, ready INTEGER NOT NULL, lease TEXT, payload BLOB NOT NULL);
 """
-ACTIVE = "('queued','awaiting_driver','dispatched','en_route','arrived','cancel_requested')"
+ACTIVE = "('queued','awaiting_driver','dispatched','en_route','arrived','onboard','cancel_requested')"
 WEB = Path(__file__).with_name('sos_web')
 EQUIPMENT = {'oxygen', 'stretcher', 'monitor', 'ventilator', 'neonatal'}
 FLEET = {'available','offline','out_of_service','busy'}
@@ -70,9 +75,32 @@ class Point(Strict):
     accuracy: float | None = Field(default=None, ge=0, le=20000)
 
 
+class DriverFix(Point):
+    observed_at: int | None = Field(default=None, ge=0)
+
+
 class ServiceSearch(Point):
     equipment: list[Literal['oxygen','stretcher','monitor','ventilator','neonatal']] = Field(default_factory=list,max_length=5)
     category: Literal['basic','advanced','neonatal'] | None = None
+
+
+class Destination(Strict):
+    name: str = Field(min_length=1, max_length=220, pattern=r'\S')
+    pin: Point | None = None
+    hospital_id: str | None = Field(default=None, min_length=1, max_length=80)
+    address: str = Field(default='', max_length=220)
+
+
+class PickupSearch(Strict):
+    address: str = Field(min_length=3,max_length=220,pattern=r'\S')
+
+
+def sos_tiles(sandbox):
+    tiles=map_config()
+    if sandbox and not tiles['tiles']:
+        return {'tiles':'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                'attribution':'© OpenStreetMap contributors'}
+    return tiles
 
 
 class Intake(ServiceSearch):
@@ -82,14 +110,15 @@ class Intake(ServiceSearch):
     note: str = Field(default='', max_length=350)
     consent: Literal[True]
     allow_reroute: bool = False
+    destination: Destination | None = None
 
 
 class Assign(Strict):
-    vehicle_id: str = Field(min_length=1,max_length=80)
+    vehicle_id: str | None = Field(default=None,min_length=1,max_length=80)
 
 
 class Action(Strict):
-    action: Literal['accept','reject','en_route','arrived','complete']
+    action: Literal['accept','reject','en_route','arrived','onboard','complete']
     reason: str = Field(default='', max_length=200)
 
 
@@ -111,6 +140,10 @@ def config_int(name, default, lower, upper):
 
 def driver_wait():
     return config_int('MEDAI_SOS_DRIVER_TIMEOUT',90,30,600)
+
+
+def operator_wait():
+    return config_int('MEDAI_SOS_OPERATOR_TIMEOUT',90,30,180)
 
 
 def secure_origin():
@@ -151,7 +184,7 @@ def expire(db, store, allow_new_partner=False):
         release(db,key,'timed_out','offline')
         if reroute(db, store, r, 'driver_timeout', allow_new_partner=allow_new_partner):
             continue
-        db.execute("UPDATE sos_requests SET status='queued',deadline=?,updated=? WHERE id=?",(t+120,t,key))
+        db.execute("UPDATE sos_requests SET status='queued',deadline=?,updated=? WHERE id=?",(t+operator_wait(),t,key))
         event(db,'system',key,'driver_timeout')
 
 
@@ -160,6 +193,7 @@ def release(db, request_id, status, fleet='available'):
     if row:
         db.execute('UPDATE sos_assignments SET active=0,status=?,updated=? WHERE id=?',(status,now(),row['id']))
         db.execute('UPDATE sos_vehicles SET status=? WHERE id=?',(fleet,row['vehicle_id']))
+        db.execute('DELETE FROM sos_gps WHERE vehicle_id=?',(row['vehicle_id'],))
         db.execute("UPDATE sos_outbox SET state='cancelled' WHERE id=? AND state IN ('queued','leased')",(row['id'],))
 
 
@@ -199,7 +233,9 @@ def ranked(fleet, equipment, category=None):
     pool=[v for v in fleet if v['status']=='available' and suitable(v, want, category)]
     # Equipment is a hard requirement. A located, suitable vehicle precedes one
     # without a fresh fix. Distance is not advertised as road time.
-    return sorted(pool,key=lambda v:(v['distance_km'] is None,v['distance_km'] or 0,
+    return sorted(pool,key=lambda v:(v['distance_km'] is None,
+                                      (v['distance_km'] or 0) +
+                                      ((v.get('location') or {}).get('accuracy') or 0)/1000,
                                       len(set(v.get('equipment',[]))-want),v['id']))
 
 
@@ -320,8 +356,8 @@ def reroute(db, store, row, reason, *, exclude_partner=False, allow_new_partner=
     advanced = db.execute("""SELECT count(*) FROM sos_events
           WHERE target=? AND action IN ('partner_rerouted','same_partner_requeued')""", (key,)).fetchone()[0]
     org, why = None, 'partners_exhausted'
-    remaining = row['created'] + 260 - t
-    if allow_new_partner and advanced < 3 and remaining >= 15:
+    remaining = row['created'] + config_int('MEDAI_SOS_MATCH_BUDGET',260,90,1800) - t
+    if allow_new_partner and advanced < config_int('MEDAI_SOS_MAX_REROUTES',3,0,10) and remaining >= 15:
         excluded = [x[0] for x in db.execute('SELECT org_id FROM sos_skipped_partners WHERE request_id=?',(key,))]
         org, why = coverage(db, store, payload, exclude=excluded)
     if org:
@@ -329,7 +365,7 @@ def reroute(db, store, row, reason, *, exclude_partner=False, allow_new_partner=
             # Do not share one partner's private driver note with the next partner.
             payload.pop('last_driver_reason',None)
         db.execute("""UPDATE sos_requests SET org_id=?,status='queued',deadline=?,updated=?,payload=? WHERE id=?""",
-                   (org,t+min(90,remaining),t,store.encrypt(payload),key))
+                   (org,t+min(operator_wait(),remaining),t,store.encrypt(payload),key))
         set_routing_reason(db,key,None)
         event(db,'system',key,'partner_rerouted' if org != row['org_id'] else 'same_partner_requeued')
     else:
@@ -386,7 +422,9 @@ def register_sos(app, store, auth):
         result={k:r[k] for k in ('id','status','created','updated','deadline')}
         result.update(org=org_info(store,org) if org else None, eta_min=None)
         if mode!='patient': result['patient']=data
-        else: result['pickup']={k:data[k] for k in ('lat','lng','accuracy') if k in data}
+        else: result['pickup']={k:data[k] for k in ('lat','lng','accuracy','address') if k in data}
+        if data.get('destination'):
+            result['destination']=data['destination']
         if mode=='patient' and r['status']=='no_coverage':
             reason=db.execute('SELECT reason FROM sos_routing_reason WHERE request_id=?',(r['id'],)).fetchone()
             result['reason']=reason['reason'] if reason else None
@@ -406,12 +444,20 @@ def register_sos(app, store, auth):
                 sms=db.execute('SELECT state,tries FROM sos_outbox WHERE id=?',(a['id'],)).fetchone()
                 result['assignment']['sms']=dict(sms) if sms else None
         if mode=='operator':
-            result['history']=[dict(row) for row in db.execute('SELECT action,created FROM sos_events WHERE target=? ORDER BY id DESC LIMIT 12',(r['id'],))]
+            result['history']=[dict(row) for row in db.execute(
+                "SELECT action,created FROM sos_events WHERE target=? AND action!='driver.location' ORDER BY id DESC LIMIT 12",
+                (r['id'],))]
         return result
 
     @app.get('/sos/portal', include_in_schema=False)
     def portal():
-        return FileResponse(WEB/'portal.html')
+        tiles=sos_tiles(sandbox)['tiles']
+        host=urlsplit(tiles).netloc if tiles else ''
+        origins=f' https://{host}' if re.fullmatch(r'[a-zA-Z0-9.:-]+', host) else ''
+        return FileResponse(WEB/'portal.html',headers={
+            'Content-Security-Policy':f"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob:{origins}; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'",
+            'Referrer-Policy':'strict-origin-when-cross-origin',
+        })
 
     @app.get('/sos/portal.js',include_in_schema=False)
     def javascript():
@@ -423,7 +469,42 @@ def register_sos(app, store, auth):
 
     @app.get('/api/sos/config')
     def config():
-        return {'enabled':intake_enabled(),'emergency_number':'999','map':map_config(),'mode':'sandbox' if sandbox else 'live' if enabled() else 'disabled'}
+        return {'enabled':intake_enabled(),'emergency_number':'999','map':sos_tiles(sandbox),
+                'server_time':now(),'operator_response_seconds':operator_wait(),'ambulance_flow':2,
+                'road_routing':bool(routing_base(sandbox)),
+                'address_search':bool(provider_base('GEOCODER',sandbox)),
+                'mode':'sandbox' if sandbox else 'live' if enabled() else 'disabled'}
+
+    address_calls=OrderedDict()
+    address_lock=Lock()
+
+    @app.post('/api/sos/pickup/search')
+    def pickup_search(body:PickupSearch,user=Depends(auth)):
+        live()
+        base=provider_base('GEOCODER',sandbox)
+        if not base: fail(503,'Pickup address search is unconfigured. Place the pickup pin on the map.')
+        t=now()
+        with address_lock:
+            recent=[v for v in address_calls.get(user['id'],[]) if v>t-60]
+            if len(recent)>=6: fail(429,'Wait before searching again')
+            address_calls[user['id']]=recent+[t]
+            address_calls.move_to_end(user['id'])
+            if len(address_calls)>1024: address_calls.popitem(last=False)
+        try:
+            return search_pickup(base,body.address.strip())
+        except Exception:
+            fail(502,'Address search is temporarily unavailable. Place the pickup pin on the map.')
+
+    @app.get('/api/sos/destinations')
+    def destinations(q: str = Query(default='',max_length=220), user=Depends(auth)):
+        query = q.strip().casefold()
+        with store.db() as db:
+            organizations = [org_info(store, row) for row in db.execute(
+                'SELECT * FROM sos_orgs WHERE verified=1')]
+        matches = (p for p in organizations if query in
+                   f"{p['name']} {p['address'] or ''}".casefold())
+        return [{k:p[k] for k in ('id','name','address','lat','lng')}
+                for p in sorted(matches,key=lambda p:p['name'].casefold())[:20]]
 
     @app.post('/api/sos/nearby')
     def availability(body:ServiceSearch, user=Depends(auth)):
@@ -457,6 +538,10 @@ def register_sos(app, store, auth):
             if prior:
                 original={k:v for k,v in store.decrypt(prior['payload']).items() if k!='last_driver_reason'}
                 original.setdefault('allow_reroute',False)
+                original.setdefault('destination',None)
+                if original['destination']:
+                    original['destination'].setdefault('hospital_id',None)
+                    original['destination'].setdefault('address','')
                 if original!=payload: fail(409,'Request key was already used for different details.')
                 return detail(db,prior,'patient')
             active=db.execute(f'SELECT * FROM sos_requests WHERE patient_id=? AND status IN {ACTIVE}',(user['id'],)).fetchone()
@@ -466,11 +551,25 @@ def register_sos(app, store, auth):
             org, reason=coverage(db, store, payload, capacity=payload['allow_reroute'])
             key=uid()
             state='queued' if org else 'no_coverage'
+            created=now()
             db.execute('INSERT INTO sos_requests VALUES(?,?,?,?,?,?,?,?,?)',
-                       (key,user['id'],body.request_key,org,state,now(),now(),now()+(90 if payload['allow_reroute'] else 120),store.encrypt(payload)))
+                       (key,user['id'],body.request_key,org,state,created,created,created+operator_wait(),store.encrypt(payload)))
             set_routing_reason(db,key,reason)
             event(db,user['id'],key,state)
             return detail(db,db.execute('SELECT * FROM sos_requests WHERE id=?',(key,)).fetchone(),'patient')
+
+    @app.get('/api/sos/requests/{key}/route')
+    def pickup_route(key: str, user=Depends(auth)):
+        with store.db() as db:
+            row=db.execute('SELECT * FROM sos_requests WHERE id=? AND patient_id=?',
+                           (key,user['id'])).fetchone()
+            if not row: fail(404,'Request not found')
+            if row['status'] not in ('dispatched','en_route'):
+                return {'points':[]}
+            trip=detail(db,row,'patient')
+        location=trip.get('assignment',{}).get('location')
+        base=routing_base(sandbox)
+        return road_to_pickup(base,location,trip['pickup']) if base and location else {'points':[]}
 
     @app.post('/api/sos/requests/{key}/cancel')
     def cancel(key:str,user=Depends(auth)):
@@ -483,7 +582,7 @@ def register_sos(app, store, auth):
             if status in ('queued','awaiting_driver'):
                 release(db,key,'cancelled')
                 status='cancelled'
-            elif status in ('dispatched','en_route','arrived'):
+            elif status in ('dispatched','en_route','arrived','onboard'):
                 status='cancel_requested'
             if status!=r['status']:
                 db.execute('UPDATE sos_requests SET status=?,updated=? WHERE id=?',(status,now(),key))
@@ -493,8 +592,10 @@ def register_sos(app, store, auth):
     @app.get('/api/sos/roles')
     def roles(user=Depends(auth)):
         with store.db() as db:
-            return [dict(r) for r in db.execute("""SELECT m.org_id,m.role FROM sos_members m JOIN sos_orgs o ON o.id=m.org_id
-              WHERE m.user_id=? AND m.verified=1 AND o.verified=1""",(user['id'],))]
+            rows=db.execute("""SELECT m.org_id,m.role,o.payload FROM sos_members m JOIN sos_orgs o ON o.id=m.org_id
+              WHERE m.user_id=? AND m.verified=1 AND o.verified=1""",(user['id'],))
+            return [{'org_id':r['org_id'],'role':r['role'],
+                     'org_name':store.decrypt(r['payload']).get('name')} for r in rows]
 
     @app.post('/api/sos/operator/{org}/board')
     def board(org:str,user=Depends(auth)):
@@ -505,7 +606,7 @@ def register_sos(app, store, auth):
             if intake_enabled():
                 db.execute("""UPDATE sos_members SET last_seen=? WHERE user_id=? AND org_id=? AND role='operator'
                     AND last_seen<?""",(now(),user['id'],org,now()-10))
-            rows=db.execute(f'SELECT * FROM sos_requests WHERE org_id=? AND (status IN {ACTIVE} OR updated>?) ORDER BY created DESC LIMIT 60',(org,now()-600)).fetchall()
+            rows=db.execute(f'SELECT * FROM sos_requests WHERE org_id=? AND (status IN {ACTIVE} OR updated>?) ORDER BY status IN {ACTIVE} DESC,created DESC LIMIT 60',(org,now()-7*86400)).fetchall()
             result=[]
             for r in rows:
                 result.append(detail(db,r,'operator'))
@@ -522,7 +623,7 @@ def register_sos(app, store, auth):
             event(db,user['id'],org,'board.view') if rows and not db.execute(
                 "SELECT 1 FROM sos_events WHERE target=? AND actor=? AND action='board.view' AND created>?",
                 (org,user['id'],now()-60)).fetchone() else None
-            return {'requests':result,'fleet':fleet_rows(db,store,org),'enabled':intake_enabled()}
+            return {'requests':result,'fleet':fleet_rows(db,store,org),'enabled':intake_enabled(),'server_time':now()}
 
     @app.post('/api/sos/operator/{org}/fleet/{vid}')
     def availability_set(org:str,vid:str,body:Availability,user=Depends(auth)):
@@ -543,6 +644,23 @@ def register_sos(app, store, auth):
     @app.post('/api/sos/operator/{org}/requests/{key}/assign')
     def assign(org:str,key:str,body:Assign,user=Depends(auth)):
         live()
+        times={}
+        base=routing_base(sandbox)
+        if base and body.vehicle_id is None:
+            with store.db() as db:
+                member(db,user['id'],org,'operator')
+                waiting=db.execute("""SELECT payload FROM sos_requests
+                    WHERE org_id=? AND id=? AND status='queued' AND deadline>?""",(org,key,now())).fetchone()
+                pickup=store.decrypt(waiting['payload']) if waiting else None
+                if pickup:
+                    fleet=ranked(fleet_rows(db,store,org,pickup),pickup['equipment'],pickup.get('category'))
+                    located=[v for v in fleet if v['location'] and
+                             (v['location'].get('accuracy') or 0)<=150][:8]
+                else:
+                    located=[]
+            # A provider request never holds SQLite's assignment write lock.
+            if len(located)>1:
+                times=pickup_durations(base,located,pickup)
         with store.db() as db:
             db.execute('BEGIN IMMEDIATE')
             member(db,user['id'],org,'operator')
@@ -550,25 +668,31 @@ def register_sos(app, store, auth):
             r=db.execute('SELECT * FROM sos_requests WHERE id=? AND org_id=?',(key,org)).fetchone()
             if not r: fail(404,'Request not found')
             if r['status']!='queued' or r['deadline']<=now(): fail(409,'Request is no longer waiting for assignment')
-            v=db.execute("SELECT * FROM sos_vehicles WHERE id=? AND org_id=? AND status='available'",(body.vehicle_id,org)).fetchone()
-            if not v or db.execute('SELECT 1 FROM sos_assignments WHERE vehicle_id=? AND active=1',(body.vehicle_id,)).fetchone():
-                fail(409,'Ambulance is not available')
-            member(db,v['driver_id'],org,'driver')
             need=store.decrypt(r['payload'])
-            features=store.decrypt(v['payload'])
-            if not set(need['equipment']) <= set(features['equipment']) or (
-                need.get('category') and need['category']!=features['category']
-            ):
-                fail(409,'Ambulance does not meet the requested equipment or category')
+            fleet=fleet_rows(db,store,org,need)
+            fitting=ranked(fleet,need['equipment'],need.get('category'))
+            spare=[]
             if need.get('allow_reroute'):
-                fleet=fleet_rows(db,store,org,need)
-                fitting=ranked(fleet,need['equipment'],need.get('category'))
                 backlog=[store.decrypt(item['payload']) for item in db.execute(
                     "SELECT payload FROM sos_requests WHERE org_id=? AND id<>? AND status='queued' AND deadline>? ORDER BY created,rowid",
                     (org,key,now()))]
                 spare=spare_vehicles(fleet,backlog,fitting)
-                if spare and v['id'] not in {choice['id'] for choice in spare}:
+            choices=spare or fitting
+            if body.vehicle_id is None:
+                if not choices: fail(409,'No matching ambulance is available')
+                known=[v for v in choices if (v['id'],v['location_recorded']) in times]
+                selected=(min(known,key=lambda v:times[v['id'],v['location_recorded']])
+                          if len(known)>1 and choices[0] in known else choices[0])
+                vehicle_id=selected['id']
+            else:
+                vehicle_id=body.vehicle_id
+                if not any(v['id']==vehicle_id for v in fitting):
+                    fail(409,'Ambulance is unavailable or does not meet the requested equipment or category')
+                if spare and not any(v['id']==vehicle_id for v in spare):
                     fail(409,'Choose another matching vehicle; this one is needed for a different waiting request.')
+            v=db.execute('SELECT * FROM sos_vehicles WHERE id=?',(vehicle_id,)).fetchone()
+            if db.execute('SELECT 1 FROM sos_assignments WHERE vehicle_id=? AND active=1',(vehicle_id,)).fetchone():
+                fail(409,'Ambulance is not available')
             attempt=uid()
             db.execute('INSERT INTO sos_assignments VALUES(?,?,?,?,?,?,?,?)',
                        (attempt,key,v['id'],v['driver_id'],1,'reserved',now(),now()))
@@ -580,6 +704,10 @@ def register_sos(app, store, auth):
             gateway_ready=not sandbox and bool(os.getenv('MEDAI_SOS_SMS_URL') and os.getenv('MEDAI_SOS_SMS_TOKEN'))
             db.execute('INSERT INTO sos_outbox VALUES(?,?,?,?,?,?)',(attempt,'queued' if gateway_ready else 'manual',0,now(),None,store.encrypt({'to':phone})))
             event(db,user['id'],key,'vehicle_reserved')
+            if body.vehicle_id is None:
+                event(db,user['id'],key,
+                      'operator_approved_road_time' if len(known)>1 and choices[0] in known
+                      else 'operator_approved_ranked_vehicle')
             return detail(db,db.execute('SELECT * FROM sos_requests WHERE id=?',(key,)).fetchone(),'operator')
 
     @app.post('/api/sos/operator/{org}/requests/{key}/decline')
@@ -608,6 +736,23 @@ def register_sos(app, store, auth):
             event(db,user['id'],key,'operator_confirmed_cancellation')
             return {'status':'cancelled'}
 
+    @app.post('/api/sos/operator/{org}/requests/{key}/reassign')
+    def reassign(org:str,key:str,user=Depends(auth)):
+        live()
+        with store.db() as db:
+            db.execute('BEGIN IMMEDIATE')
+            member(db,user['id'],org,'operator')
+            expire(db,store,intake_enabled())
+            row=db.execute("SELECT * FROM sos_requests WHERE org_id=? AND id=? AND status='awaiting_driver'",(org,key)).fetchone()
+            if not row: fail(409,'Only a pending driver offer can be withdrawn')
+            release(db,key,'withdrawn','offline')
+            if reroute(db,store,row,'operator_withdrew_offer',allow_new_partner=intake_enabled()):
+                return {'status':db.execute('SELECT status FROM sos_requests WHERE id=?',(key,)).fetchone()[0]}
+            t=now()
+            db.execute("UPDATE sos_requests SET status='queued',deadline=?,updated=? WHERE id=?",(t+operator_wait(),t,key))
+            event(db,user['id'],key,'operator_withdrew_offer')
+            return {'status':'queued'}
+
     def driver_record(db,org,attempt,user):
         member(db,user,org,'driver')
         row=db.execute("""SELECT a.* FROM sos_assignments a JOIN sos_vehicles v ON v.id=a.vehicle_id
@@ -629,6 +774,7 @@ def register_sos(app, store, auth):
                 if item['status']=='awaiting_driver':
                     # Drivers can only access contact, notes and exact location after acceptance.
                     item.pop('patient',None)
+                    item.pop('destination',None)
                 result.append(item)
             return result
 
@@ -643,7 +789,10 @@ def register_sos(app, store, auth):
             key=r['id']
             transitions={('awaiting_driver','accept'):('dispatched','assigned'),
                          ('dispatched','en_route'):('en_route','on_the_way'),
-                         ('en_route','arrived'):('arrived','at_patient_location')}
+                         ('en_route','arrived'):('arrived','at_patient_location'),
+                         ('arrived','onboard'):('onboard','transporting')}
+            if body.action=='accept' and current in ('dispatched','en_route','arrived','onboard'):
+                return detail(db,r,'driver')
             if current=='awaiting_driver' and body.action=='reject':
                 if not body.reason.strip(): fail(422,'Provide a rejection reason')
                 release(db,key,'rejected','offline')
@@ -653,8 +802,8 @@ def register_sos(app, store, auth):
                 db.execute("UPDATE sos_requests SET payload=? WHERE id=?",(store.encrypt(data),key))
                 changed=db.execute('SELECT * FROM sos_requests WHERE id=?',(key,)).fetchone()
                 if not reroute(db,store,changed,'driver_rejected',allow_new_partner=intake_enabled()):
-                    db.execute("UPDATE sos_requests SET status='queued',deadline=?,updated=? WHERE id=?",(now()+120,now(),key))
-            elif current in ('arrived','cancel_requested') and body.action=='complete':
+                    db.execute("UPDATE sos_requests SET status='queued',deadline=?,updated=? WHERE id=?",(now()+operator_wait(),now(),key))
+            elif current in ('arrived','onboard','cancel_requested') and body.action=='complete':
                 release(db,key,'completed','busy')
                 db.execute("UPDATE sos_requests SET status='completed',updated=? WHERE id=?",(now(),key))
             elif (current,body.action) in transitions:
@@ -672,30 +821,48 @@ def register_sos(app, store, auth):
                 return {'id':key,'status':fresh['status']}
             return detail(db,fresh,'driver')
 
+    def save_fix(db, vehicle, body, minimum_interval):
+        received=now()
+        previous=db.execute('SELECT recorded,payload FROM sos_gps WHERE vehicle_id=?',(vehicle,)).fetchone()
+        if body.observed_at is not None:
+            if not received-35 <= body.observed_at <= received+5:
+                fail(422,'Location fix is stale or has an invalid time')
+            observed=(store.decrypt(previous['payload']).get('observed_at') if previous else None)
+            if observed is not None and body.observed_at <= observed:
+                fail(409,'Location fix is older than the last accepted update')
+        if previous and received-previous['recorded'] < minimum_interval:
+            return False
+        point=body.model_dump()
+        if point['observed_at'] is None:
+            point.pop('observed_at')
+        db.execute('INSERT OR REPLACE INTO sos_gps VALUES(?,?,?)',
+                   (vehicle,received,store.encrypt(point)))
+        return True
+
     @app.post('/api/sos/driver/{org}/availability-location', status_code=204)
-    def availability_location(org:str,body:Point,user=Depends(auth)):
+    def availability_location(org:str,body:DriverFix,user=Depends(auth)):
         with store.db() as db:
             db.execute('BEGIN IMMEDIATE')
             member(db,user['id'],org,'driver')
             v=db.execute("SELECT id FROM sos_vehicles WHERE driver_id=? AND org_id=? AND status='available'",
                          (user['id'],org)).fetchone()
             if not v: fail(409,'No available vehicle attached to this account')
-            previous=db.execute('SELECT recorded FROM sos_gps WHERE vehicle_id=?',(v['id'],)).fetchone()
-            if not previous or now()-previous['recorded']>=15:
-                db.execute('INSERT OR REPLACE INTO sos_gps VALUES(?,?,?)',
-                           (v['id'],now(),store.encrypt(body.model_dump())))
+            if save_fix(db,v['id'],body,15):
                 event(db,user['id'],v['id'],'driver.availability_location')
             return Response(status_code=204)
 
     @app.post('/api/sos/driver/{org}/jobs/{attempt}/location')
-    def location(org:str,attempt:str,body:Point,user=Depends(auth)):
+    def location(org:str,attempt:str,body:DriverFix,user=Depends(auth)):
         with store.db() as db:
             db.execute('BEGIN IMMEDIATE')
             a=driver_record(db,org,attempt,user['id'])
-            if a['status'] not in ('dispatched','en_route','arrived'): fail(409,'Accept the assignment before sharing location')
-            gps=db.execute('SELECT recorded FROM sos_gps WHERE vehicle_id=?',(a['vehicle_id'],)).fetchone()
-            if gps and now()-gps['recorded']<6: return Response(status_code=204)
-            db.execute('INSERT OR REPLACE INTO sos_gps VALUES(?,?,?)',
-                       (a['vehicle_id'],now(),store.encrypt(body.model_dump())))
-            event(db,user['id'],a['request_id'],'driver.location')
+            if a['status'] not in ('dispatched','en_route','arrived','onboard'): fail(409,'Accept the assignment before sharing location')
+            if body.observed_at is not None:
+                accepted=db.execute("""SELECT created FROM sos_events
+                    WHERE target=? AND actor=? AND action='driver.accept' ORDER BY id DESC LIMIT 1""",
+                    (a['request_id'],user['id'])).fetchone()
+                if body.observed_at < (accepted['created'] if accepted else a['created']):
+                    fail(422,'Request a fresh GPS fix after accepting the offer')
+            if save_fix(db,a['vehicle_id'],body,6):
+                event(db,user['id'],a['request_id'],'driver.location')
             return Response(status_code=204)

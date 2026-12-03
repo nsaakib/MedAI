@@ -50,6 +50,16 @@ For Android, start an emulator or connect a phone with USB debugging enabled, ru
 
 **No API key is needed for this prototype.** The Google Maps button launches a search externally; it does not call Places API or display live pharmacy data in the app.
 
+## Ambulance booking
+
+See [Ambulance operations](AMBULANCE_OPERATIONS.md) for USB setup, provider configuration, testing, and implementation references.
+
+Open **Emergency Ambulance** from Med.ai to set a pickup on the map, select a destination hospital if known, and choose a vehicle category. Partner staff and drivers use `/sos/portal` with their existing Med.ai roles. A matched partner has about 90 seconds to respond. **Approve and notify best driver** reserves the highest-ranked eligible vehicle and offers the job to its driver. Dispatch is confirmed after driver acceptance.
+
+Live street tiles use the existing `MEDAI_TILE_URL` and `MEDAI_TILE_ATTRIBUTION`. The SOS sandbox falls back to OpenStreetMap tiles. Set `MEDAI_SOS_ROUTING_URL` for live use or `MEDAI_SOS_SANDBOX_ROUTING_URL` for testing to the HTTPS base URL of an approved OSRM-compatible provider. The backend sends pickup and vehicle coordinates to that provider during accepted assignments. GPS markers remain available when routing is unavailable. The driver must opt into location sharing and keep the HTTPS portal open on their phone.
+
+Use the existing SOS sandbox to exercise the full flow with fictional bookings and separate patient, operator, and driver sessions.
+
 ## iOS photo/camera permissions
 
 After generating the iOS runner, add these entries inside the top-level `<dict>` in `ios/Runner/Info.plist` before testing photo capture:

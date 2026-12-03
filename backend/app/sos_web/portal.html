@@ -39,11 +39,25 @@
 </section>
 
 <section id="workspace" hidden>
-<div class="toolbar"><label>Organization and role<select id="role"></select></label>
-<button id="refresh">Refresh</button><button id="logout" class="ghost">Sign out</button></div>
-<h2 class="section-title">Dispatch workspace</h2>
-<p class="muted">Use the role switcher to view requests or driver assignments. Status updates appear here automatically.</p>
+<div class="workspace-layout">
+<aside class="workspace-nav">
+<strong>Operations</strong>
+<nav id="operator-nav" aria-label="Dispatch views">
+<button type="button" data-view="overview" aria-current="page">Overview</button>
+<button type="button" data-view="queue">Request queue</button>
+<button type="button" data-view="fleet">Fleet</button>
+<button type="button" data-view="history">History</button>
+</nav>
+</aside>
+<div class="workspace-main">
+<div class="toolbar">
+<label id="search-field">Search <input id="dispatch-search" type="search" placeholder="Requests or vehicles"></label>
+<label>Organization and role <select id="role"></select></label>
+<button id="refresh">Refresh</button><button id="logout" class="ghost">Sign out</button>
+</div>
 <div id="active"></div>
+</div>
+</div>
 </section>
 </main>
 </body>

@@ -1,3 +1,4 @@
+import asyncio
 import hashlib
 import io
 import json
@@ -8,13 +9,15 @@ import subprocess
 import tempfile
 import threading
 from collections import defaultdict, deque
+from contextlib import asynccontextmanager, suppress
 from fastapi import FastAPI, HTTPException, Depends, UploadFile, File, Form, Request
 from fastapi.responses import Response, FileResponse
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from fastapi.staticfiles import StaticFiles
 from PIL import Image, ImageOps, UnidentifiedImageError
 from .core import Store, now, uid, token_hash, verify_password
-from .sos_dispatch import register_sos
+from .sos_dispatch import enabled as sos_enabled, register_sos
+from .sos_worker import serve as serve_sos
 from .private_profile import register_private_profile
 from .app_guide import register_app_guide
 from .brand_options import register_brand_options
@@ -38,8 +41,21 @@ def create_app(directory=None, key=None, ocr_enabled=None, *, sos_sandbox=False)
             "MEDAI_ENCRYPTION_KEY required. Run python -m app.manage init first."
         )
     store = Store(directory, key)
+
+    @asynccontextmanager
+    async def lifespan(_):
+        worker = asyncio.create_task(serve_sos(store, sandbox=sos_sandbox)) if sos_sandbox or sos_enabled() else None
+        try:
+            yield
+        finally:
+            if worker is not None:
+                worker.cancel()
+                with suppress(asyncio.CancelledError):
+                    await worker
+
     app = FastAPI(
-        title="Med.ai Care API", version="1.2.0", docs_url=None, redoc_url=None
+        title="Med.ai Care API", version="1.2.0", docs_url=None, redoc_url=None,
+        lifespan=lifespan,
     )
     app.state.store = store
     app.state.sos_sandbox = sos_sandbox
@@ -58,10 +74,10 @@ def create_app(directory=None, key=None, ocr_enabled=None, *, sos_sandbox=False)
         response.headers["Cache-Control"] = "no-store"
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
-        response.headers["Referrer-Policy"] = "no-referrer"
-        response.headers["Content-Security-Policy"] = (
+        response.headers.setdefault("Referrer-Policy", "no-referrer")
+        response.headers.setdefault("Content-Security-Policy", (
             "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'"
-        )
+        ))
         return response
 
     def auth(credentials: HTTPAuthorizationCredentials | None = Depends(bearer)):
@@ -586,6 +602,9 @@ def create_app(directory=None, key=None, ocr_enabled=None, *, sos_sandbox=False)
     register_statistics(app, store, auth)
     register_knowledge(app, store, auth, clinician)
     register_purchase(app, store, auth, get_state)
+    if sos_sandbox:
+        from .ambulance_simulation import register_ambulance_simulation
+        register_ambulance_simulation(app, auth)
     register_pharmacies(app, auth)
     register_extraction(app, store, auth)
     from .live_docs import register_live_docs

@@ -15,17 +15,21 @@ function action(text,fn,cls='') {
 function line(block,title,value){block.append(el('p',title+': '+(value??'Not recorded')));}
 function link(title,url){const a=el('a',title);a.href=url;a.target='_blank';a.rel='noopener noreferrer';return a;}
 function phoneLink(phone){const a=el('a',String(phone||''));if(/^[+0-9 -]{5,35}$/.test(phone||''))a.href='tel:'+phone.replace(/[^+0-9]/g,'');return a;}
-function mapLink(p){return link('Open directions in Google Maps','https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(p.lat+','+p.lng));}
+function mapLink(p,title='Open pickup directions'){return link(title,'https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(p.lat+','+p.lng));}
 async function api(path,method='GET',body) {
   const response=await fetch('/api'+path,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},
     body:body===undefined?undefined:JSON.stringify(body),cache:'no-store',signal:AbortSignal.timeout(7000)});
   if(response.status===204)return null;
   const data=await response.json().catch(()=>null);
-  if(!response.ok)throw new Error(typeof data?.detail==='string'?data.detail:Array.isArray(data?.detail)?data.detail.map(d=>String(d.loc?.at(-1)||'field')+': '+d.msg).join('; '):'Request not confirmed ('+response.status+').');
+  if(!response.ok){
+    const error=new Error(typeof data?.detail==='string'?data.detail:Array.isArray(data?.detail)?data.detail.map(d=>String(d.loc?.at(-1)||'field')+': '+d.msg).join('; '):'Request not confirmed ('+response.status+').');
+    error.status=response.status;
+    throw error;
+  }
   return data;
 }
 function stopGPS(){if(gpsTimer!==null)clearInterval(gpsTimer);gpsTimer=null;gpsWatch=null;gpsMessage='Location sharing is off.';}
-function reset(){generation++;stopGPS();token=''; permissions=[];last='';get('active').replaceChildren();get('workspace').hidden=true;get('login').hidden=false;get('signup').hidden=true;get('signup').reset();get('driver-created').hidden=true;get('driver-credentials').textContent='';status('Signed out.');}
+function reset(){generation++;stopGPS();token=''; permissions=[];last='';lastBoard=null;boardBase=null;selectedRequest=null;latestJobs=[];get('dispatch-search').value='';get('active').replaceChildren();get('workspace').hidden=true;get('login').hidden=false;get('signup').hidden=true;get('signup').reset();get('driver-created').hidden=true;get('driver-credentials').textContent='';status('Signed out.');}
 get('login').onsubmit=async e=>{
   e.preventDefault();const f=new FormData(e.currentTarget); const button=e.currentTarget.querySelector('button');
   button.disabled=true;
@@ -37,7 +41,7 @@ get('login').onsubmit=async e=>{
   finally{get('login').reset();button.disabled=false;}
 };
 get('logout').onclick=async()=>{try{await api('/auth/logout','POST');}catch(_){}reset();};
-get('role').onchange=()=>{generation++;last='';stopGPS();get('active').replaceChildren();refresh();};
+get('role').onchange=()=>{generation++;last='';lastBoard=null;selectedRequest=null;latestJobs=[];stopGPS();get('active').replaceChildren();refresh();};
 get('refresh').onclick=()=>{last='';refresh();};
 function plot(node,patient,vehicles) {
   if(!patient)return;
@@ -72,20 +76,104 @@ function plot(node,patient,vehicles) {
   controls.firstChild.onclick=()=>{view=[0,0,100,64];draw();};
   node.append(svg,el('p','Relative GPS map · drag or scroll to explore. No road ETA.','map-caption'),controls);
 }
+function streetMap(node,request,vehicles){
+  const pickup=request.patient;
+  if(!tileConfig?.tiles){plot(node,pickup,vehicles);return;}
+  const surface=el('div','','street-map');
+  surface.tabIndex=0;
+  surface.setAttribute('aria-label','Street map. Use arrow keys to pan.');
+  const credit=el('p',tileConfig.attribution||'','map-attribution');
+  if(tileConfig.tiles.startsWith('https://tile.openstreetmap.org/')){
+    credit.textContent='';
+    credit.append(link(tileConfig.attribution,'https://www.openstreetmap.org/copyright'));
+  }
+  const controls=el('div','','row');
+  const zoomIn=el('button','+','ghost'), zoomOut=el('button','−','ghost');
+  zoomIn.setAttribute('aria-label','Zoom in');
+  zoomOut.setAttribute('aria-label','Zoom out');
+  controls.append(zoomIn,zoomOut,mapLink(pickup));
+  node.append(surface,credit,controls);
+  let zoom=14, offsetX=0, offsetY=0;
+  const project=p=>{
+    const scale=256*2**zoom;
+    const sin=Math.sin(Math.max(-85,Math.min(85,p.lat))*Math.PI/180);
+    return [(p.lng+180)/360*scale,(.5-Math.log((1+sin)/(1-sin))/(4*Math.PI))*scale];
+  };
+  function render(){
+    if(!surface.isConnected)return;
+    const [x,y]=project(pickup);
+    const originX=x-surface.clientWidth/2-offsetX, originY=y-surface.clientHeight/2-offsetY;
+    const seen=new Map(Array.from(surface.querySelectorAll('img'),tile=>[tile.dataset.key,tile]));
+    const count=2**zoom;
+    const place=(element,left,top)=>{
+      element.style.left=left+'px';
+      element.style.top=top+'px';
+    };
+    for(let col=Math.floor(originX/256);col<=Math.floor((originX+surface.clientWidth)/256);col++){
+      for(let row=Math.max(0,Math.floor(originY/256));row<=Math.min(count-1,Math.floor((originY+surface.clientHeight)/256));row++){
+        const key=[zoom,col,row].join('/');
+        let tile=seen.get(key);
+        if(tile){seen.delete(key);}
+        else {
+          tile=new Image(256,256);
+          tile.alt='';
+          tile.dataset.key=key;
+          tile.src=tileConfig.tiles.replace('{z}',zoom).replace('{x}',(col%count+count)%count).replace('{y}',row);
+          surface.append(tile);
+        }
+        place(tile,col*256-originX,row*256-originY);
+      }
+    }
+    for(const tile of seen.values())tile.remove();
+    surface.querySelectorAll('.map-marker').forEach(marker=>marker.remove());
+    const pins=[['Pickup',pickup,''],...vehicles.filter(v=>v.location).map(v=>[v.id,v.location,'vehicle'])];
+    if(request.destination?.pin)pins.push(['Hospital',request.destination.pin,'destination']);
+    for(const [name,point,kind] of pins){
+      const [px,py]=project(point);
+      const marker=el('span',name,'map-marker '+kind);
+      place(marker,px-originX,py-originY);
+      surface.append(marker);
+    }
+  }
+  const moveZoom=step=>{
+    const next=Math.max(5,Math.min(18,zoom+step));
+    const scale=2**(next-zoom);
+    offsetX*=scale;offsetY*=scale;zoom=next;
+    render();
+  };
+  zoomIn.onclick=()=>moveZoom(1);
+  zoomOut.onclick=()=>moveZoom(-1);
+  surface.onkeydown=e=>{
+    const step={ArrowLeft:[-40,0],ArrowRight:[40,0],ArrowUp:[0,-40],ArrowDown:[0,40]}[e.key];
+    if(step){e.preventDefault();offsetX+=step[0];offsetY+=step[1];render();}
+  };
+  let pointer=null;
+  surface.onpointerdown=e=>{pointer=[e.clientX,e.clientY];surface.setPointerCapture(e.pointerId);};
+  surface.onpointerup=surface.onpointercancel=()=>{pointer=null;};
+  surface.onpointermove=e=>{
+    if(!pointer)return;
+    offsetX+=e.clientX-pointer[0];offsetY+=e.clientY-pointer[1];pointer=[e.clientX,e.clientY];
+    render();
+  };
+  requestAnimationFrame(render);
+}
 let gpsTimer=null, gpsBusy=false, gpsMessage='';
 function publishDriverFix(base,id) {
-  const trip=latestJobs.find(j=>['dispatched','en_route','arrived'].includes(j.status))?.assignment;
-  if (!token || generation!==id || gpsBusy || gpsWatch===null || !trip) return;
+  const currentJob=latestJobs[0];
+  const trip=trackingStates.includes(currentJob?.status)?currentJob.assignment:null;
+  if (!token || generation!==id || gpsBusy || gpsWatch===null || (currentJob && !trip)) return;
+  const sharing=gpsWatch;
   const currentToken=token;
   gpsBusy=true;
   navigator.geolocation.getCurrentPosition(async p=>{
     try {
-      if (!token || token!==currentToken || generation!==id || gpsWatch===null ||
-          !latestJobs.some(j=>j.assignment?.id===trip.id && ['dispatched','en_route','arrived'].includes(j.status))) return;
-      await api(base+'/jobs/'+trip.id+'/location','POST',
-        {lat:p.coords.latitude,lng:p.coords.longitude,accuracy:Math.min(20000,p.coords.accuracy)});
+      if (!token || token!==currentToken || generation!==id || gpsWatch!==sharing ||
+          (trip ? !latestJobs.some(j=>j.assignment?.id===trip.id && trackingStates.includes(j.status))
+                : latestJobs.length>0)) return;
+      await api(base+(trip?'/jobs/'+trip.id+'/location':'/availability-location'),'POST',
+        {lat:p.coords.latitude,lng:p.coords.longitude,accuracy:Math.min(20000,p.coords.accuracy),observed_at:Math.floor(p.timestamp/1000)});
       gpsMessage='Location shared at '+new Date().toLocaleTimeString()+'.';
-    } catch(_) { gpsMessage='Location update was not confirmed. Check the connection.'; }
+    } catch(e) { gpsMessage=e.message; }
     finally { gpsBusy=false; if(id===generation) updateGpsMessage(); }
   }, error=>{
     gpsBusy=false;
@@ -102,20 +190,23 @@ function updateGpsMessage(){
 function driverPanels(container,base,jobs) {
   const driverCard=el('section','','card driver-location');
   driverCard.append(el('h2','Location sharing'));
-  const toggle=action(gpsWatch===null?'Share trip location':'Stop sharing',async()=>{
+  const toggle=action(gpsWatch===null?'Share vehicle location':'Stop sharing',async()=>{
     if(gpsWatch!==null){stopGPS();return;}
     if(!window.isSecureContext||!navigator.geolocation)throw new Error('Open Partner Operations over HTTPS on the driver’s phone.');
     const id=generation;
     gpsMessage='Waiting for the first GPS fix.';
-    gpsWatch=id;
+    gpsWatch=Symbol();
     gpsTimer=setInterval(()=>publishDriverFix(base,id),8000);
     publishDriverFix(base,id);
   });
-  const explanation=el('p','Keep this page open and allow location access. Location is shared only during an accepted trip.','muted');
+  const explanation=el('p','Keep this page visible and the phone unlocked. Backgrounded browsers may pause location sharing.','muted');
   const locationStatus=el('p',gpsMessage,'muted');
   locationStatus.id='gps-status';
   driverCard.append(explanation,toggle,locationStatus);
   container.append(driverCard);
+  const linkedOffer=new URLSearchParams(location.hash.slice(1)).get('offer');
+  if(linkedOffer && !jobs.some(j=>j.assignment?.id===linkedOffer))
+    container.append(el('p','The linked driver offer has expired or is unavailable.','muted'));
   if(!jobs.length)container.append(el('p','No active assignments.'));
   for(const j of jobs){
     const panel=el('article','','card');panel.append(el('h2','Request '+j.id),el('p',label(j.status),'badge'));
@@ -125,6 +216,10 @@ function driverPanels(container,base,jobs) {
       line(panel,'Address',j.patient.address||'Use coordinates');line(panel,'Incident note',j.patient.note||'Not supplied');
       panel.append(mapLink(j.patient));
     }
+    if(j.destination){
+      line(panel,'Destination hospital',j.destination.name);
+      if(j.destination.pin)panel.append(mapLink(j.destination.pin,'Open hospital directions'));
+    }
     const send=(a,reason='')=>api(base+'/jobs/'+j.assignment.id,'POST',{action:a,reason});
     if(j.status==='awaiting_driver') {
       panel.append(action('Accept assignment',()=>send('accept')));
@@ -133,18 +228,80 @@ function driverPanels(container,base,jobs) {
     }
     if(j.status==='dispatched')panel.append(action('On the way',()=>send('en_route')));
     if(j.status==='en_route')panel.append(action('At patient location',()=>send('arrived')));
-    if(j.status==='arrived')panel.append(action('Complete trip',()=>send('complete')));
+    if(j.status==='arrived')panel.append(action('Patient on board',()=>send('onboard')));
+    if(j.status==='onboard')panel.append(action('Complete trip',async()=>{await send('complete');stopGPS();}));
     if(j.status==='cancel_requested')panel.append(el('p','Contact the operator to confirm cancellation before taking any other assignment.'));
     container.append(panel);
   }
 }
+const activeStates=['queued','awaiting_driver','dispatched','en_route','arrived','onboard','cancel_requested'];
+const trackingStates=['dispatched','en_route','arrived','onboard'];
+let operatorView='overview', selectedRequest=null, tileConfig=null, clockOffset=0;
+let lastBoard=null, boardBase=null;
+function redrawBoard(){
+  if(!lastBoard)return;
+  const block=get('active');
+  block.replaceChildren();
+  operatorPanels(block,boardBase,lastBoard);
+  updateDeadlines();
+}
+get('operator-nav').onclick=e=>{
+  const id=e.target.closest('button')?.dataset.view;
+  if(!id)return;
+  operatorView=id;
+  get('operator-nav').querySelectorAll('button').forEach(button=>{
+    if(button.dataset.view===id)button.setAttribute('aria-current','page');
+    else button.removeAttribute('aria-current');
+  });
+  redrawBoard();
+};
+get('dispatch-search').oninput=redrawBoard;
+
 function operatorPanels(container,base,board){
-  const active=board.requests.filter(r=>['queued','awaiting_driver','dispatched','en_route','arrived','cancel_requested'].includes(r.status));
-  container.append(el('h2','Emergency queue · '+active.length+' active'));
-  if(!board.requests.length)container.append(el('p','No requests received.'));
-  for(const r of board.requests){
+  const active=board.requests.filter(r=>activeStates.includes(r.status));
+  const history=board.requests.filter(r=>!activeStates.includes(r.status));
+  const q=get('dispatch-search').value.trim().toLowerCase();
+  const matches=(...values)=>values.filter(Boolean).join(' ').toLowerCase().includes(q);
+  if(operatorView==='overview'){
+    const metrics=el('div','','metrics');
+    for(const [title,count] of [
+      ['Awaiting operator',active.filter(r=>r.status==='queued').length],
+      ['Awaiting driver',active.filter(r=>r.status==='awaiting_driver').length],
+      ['Active trips',active.filter(r=>trackingStates.includes(r.status)).length],
+      ['Available vehicles',board.fleet.filter(v=>v.status==='available').length],
+    ]){
+      const metric=el('div','','metric');
+      metric.append(el('span',title),el('strong',String(count)));
+      metrics.append(metric);
+    }
+    container.append(el('h2','Dispatch overview'), metrics);
+  }
+  if(operatorView==='overview'||operatorView==='queue'){
+    const boardGrid=el('div','','board-grid'), queue=el('section','','dispatch-queue');
+    const mapCard=el('section','','card');
+    boardGrid.append(queue,mapCard);
+    container.append(boardGrid);
+    const focused=active.find(r=>r.id===selectedRequest)||active[0];
+    mapCard.append(el('h3','Operations map'));
+    if(focused){
+      const vehicles=focused.assignment?[{id:focused.assignment.ambulance_id,location:focused.assignment.location}]:focused.recommended||[];
+      streetMap(mapCard,focused,vehicles);
+    }else mapCard.append(el('p','An active request with a pickup will appear here.','muted'));
+    container=queue;
+  }
+  if(operatorView!=='fleet'){
+  container.append(el('h2',operatorView==='history'?'Recent dispatch history':'Emergency queue · '+active.length+' active'));
+  const shown=(operatorView==='history'?history:active).filter(r=>
+    matches(r.id,r.status,r.patient?.address,r.destination?.name,r.assignment?.ambulance_id));
+  if(!shown.length)container.append(el('p',q?'No requests match your search.':operatorView==='history'?'No recent closed requests.':'No active requests.','muted'));
+  for(const r of shown){
     const panel=el('article','','card'+(r.status==='queued'?' primary':''));
     panel.append(el('h3','Request '+r.id),el('p',label(r.status),'badge'));
+    if(r.status==='queued'||r.status==='awaiting_driver'){
+      const deadline=el('p','','badge');
+      deadline.dataset.responseDeadline=r.deadline;
+      panel.append(deadline);
+    }
     if(r.patient){
       const contact=el('p','Patient contact: ');contact.append(phoneLink(r.patient.phone));panel.append(contact);
       line(panel,'Address',r.patient.address||'Use coordinates');
@@ -152,9 +309,13 @@ function operatorPanels(container,base,board){
       line(panel,'Incident note',r.patient.note||'Not supplied');
       line(panel,'Requested equipment',r.patient.equipment.join(', ')||'Not specified');
       line(panel,'Requested category',r.patient.category||'Not specified');
+      if(r.destination)line(panel,'Destination hospital',r.destination.name);
       if(r.patient.last_driver_reason)line(panel,'Driver rejection',r.patient.last_driver_reason);
-      if(['queued','awaiting_driver','dispatched','en_route','arrived','cancel_requested'].includes(r.status))
-        plot(panel,r.patient,r.assignment?[{id:r.assignment.ambulance_id,location:r.assignment.location}]:r.recommended||[]);
+      if(activeStates.includes(r.status)){
+        const show=el('button','Show on map','ghost');
+        show.onclick=()=>{selectedRequest=r.id;redrawBoard();};
+        panel.append(show);
+      }
     }
     if(r.history?.some(h=>h.action==='driver_timeout')&&r.status==='queued'){
       panel.append(el('p','Previous driver did not respond. Confirm another available vehicle.','badge'));
@@ -165,11 +326,23 @@ function operatorPanels(container,base,board){
       const number=r.assignment.driver?.phone;
       if(number){const p=el('p','Operator phone fallback: ');p.append(phoneLink(number));panel.append(p);}
     }
+    if(r.status==='awaiting_driver'&&board.enabled)
+      panel.append(action('Withdraw offer and reassign',async()=>{
+        if(confirm('Withdraw this driver offer? The previous vehicle will be marked offline.'))
+          await api(base+'/requests/'+r.id+'/reassign','POST',{});
+      },'ghost'));
     if(board.enabled&&r.status==='queued'){
       const choices=r.recommended||[];
-      if(choices.length)panel.append(el('h4','Suggested vehicles (match, GPS freshness, distance)'));
+      if(choices.length){
+        panel.append(action('Approve and notify best driver',async()=>{
+          await api(base+'/requests/'+r.id+'/assign','POST',{});
+        }));
+        panel.append(el('h4','Suggested vehicles (match, GPS freshness, distance)'));
+      }
       for(const v of choices) {
-        const desc=v.id+' · '+v.category+' · '+(v.distance_km===null?'No fresh GPS':v.distance_km+' km straight-line');
+        const gps=v.distance_km===null?'No fresh GPS':v.distance_km+' km straight-line'+
+          (typeof v.location?.accuracy==='number'?' · ±'+Math.round(v.location.accuracy)+' m':'');
+        const desc=v.id+' · '+v.category+' · '+gps;
         const row=el('div','','row');row.append(el('span',desc),action('Reserve '+v.id,async()=>{
           if(confirm('Reserve this ambulance and request driver acceptance?'))await api(base+'/requests/'+r.id+'/assign','POST',{vehicle_id:v.id});
         }));panel.append(row);
@@ -190,11 +363,22 @@ function operatorPanels(container,base,board){
     if(r.status==='cancel_requested')panel.append(action('Confirm cancellation after contacting driver',async()=>{
       if(confirm('Confirm the driver has been informed? This takes the vehicle offline.'))await api(base+'/requests/'+r.id+'/confirm-cancel','POST',{});
     }));
+    if(r.history?.length){
+      const audit=el('details');
+      audit.append(el('summary','Dispatch audit'));
+      for(const event of r.history)
+        audit.append(el('p',new Date(event.created*1000).toLocaleString()+' · '+label(event.action),'muted'));
+      panel.append(audit);
+    }
     container.append(panel);
   }
+  }
+  if(operatorView!=='fleet') return;
   container.append(el('h2','Ambulance fleet','section-title'));
   const grid=el('div','','grid');
-  for(const v of board.fleet){
+  const vehicles=board.fleet.filter(v=>matches(v.id,v.registration,v.driver.name,v.category,v.status));
+  if(!vehicles.length)container.append(el('p','No matching vehicles enrolled.','muted'));
+  for(const v of vehicles){
     const panel=el('article','','card');panel.append(el('h3',v.id),el('p',label(v.status),'badge'));
     line(panel,'Registration',v.registration);line(panel,'Driver',v.driver.name);
     panel.append(phoneLink(v.driver.phone));
@@ -226,21 +410,42 @@ async function refresh(){
     const payload=await api(base+(p.role==='operator'?'/board':'/jobs'),p.role==='operator'?'POST':'GET');
     if(id!==generation||!token)return;
     status(p.role==='operator'&&!payload.enabled?'Live intake disabled. Do not tell patients a vehicle was dispatched.':(sandbox?'SANDBOX · ':'')+'Connected · updated '+new Date().toLocaleTimeString());
-    const serialized=JSON.stringify(payload)+String(gpsWatch!==null);
+    const {server_time,...board}=p.role==='operator'?payload:{};
+    if(Number.isFinite(server_time))clockOffset=server_time-Date.now()/1000;
+    const serialized=JSON.stringify(p.role==='operator'?board:payload)+String(gpsWatch!==null);
     if(serialized===last)return;last=serialized;
     const block=get('active');block.replaceChildren();
-    if(p.role==='operator')operatorPanels(block,base,payload);
+    get('operator-nav').hidden=p.role!=='operator';
+    get('search-field').hidden=p.role!=='operator';
+    if(p.role==='operator'){
+      lastBoard=board;boardBase=base;
+      operatorPanels(block,base,payload);
+      updateDeadlines();
+    }
     else {
-      const oldTrip=latestJobs.find(j=>['dispatched','en_route','arrived'].includes(j.status))?.assignment?.id;
+      const oldTrip=latestJobs.find(j=>trackingStates.includes(j.status))?.assignment?.id;
       latestJobs=payload;
-      const trip=payload.find(j=>['dispatched','en_route','arrived'].includes(j.status))?.assignment?.id;
+      const trip=payload.find(j=>trackingStates.includes(j.status))?.assignment?.id;
+      if(oldTrip&&!trip)stopGPS();
       if (trip && trip!==oldTrip && gpsWatch!==null) publishDriverFix(base,id);
       driverPanels(block,base,payload);
     }
-  }catch(e){if(id===generation)status('Updates unavailable. Displayed information may be stale. '+e.message,true);}
+  }catch(e){
+    if(id===generation){
+      if(e.status===401){reset();status('Session expired. Sign in again.',true);}
+      else status('Updates unavailable. Displayed information may be stale. '+e.message,true);
+    }
+  }
   finally{running=false;}
 }
+function updateDeadlines(){
+  document.querySelectorAll('[data-response-deadline]').forEach(node=>{
+    const seconds=Math.max(0,Math.ceil(Number(node.dataset.responseDeadline)-Date.now()/1000-clockOffset));
+    node.textContent=seconds?seconds+' s to respond':'Response window ended';
+  });
+}
 setInterval(refresh,4000);
+setInterval(updateDeadlines,1000);
 
 let sandbox = false;
 async function showRole() {
@@ -258,7 +463,7 @@ async function showRole() {
     return;
   }
   get('role').replaceChildren(...permissions.map((p,i)=>{
-    const o=el('option',p.org_id+' · '+p.role);o.value=String(i);return o;
+    const o=el('option',(p.org_name||p.org_id)+' · '+p.role);o.value=String(i);return o;
   }));
   get('login').hidden=true;
   get('signup').hidden=true;
@@ -310,6 +515,7 @@ get('signup').onsubmit=async e=>{
   finally{button.disabled=false;}
 };
 api('/sos/config').then(config=>{
+  tileConfig=config.map;
   sandbox=config.mode==='sandbox';
   if(sandbox){
     get('live-call').hidden=true;

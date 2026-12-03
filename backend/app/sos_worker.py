@@ -1,4 +1,6 @@
 """Independently process driver timeouts and a private idempotent SMS gateway."""
+import asyncio
+import logging
 import os
 import time
 from urllib.parse import urlsplit
@@ -6,21 +8,22 @@ from urllib.parse import urlsplit
 import httpx
 
 from .core import now, uid
-from .sos_admin import open_store
 from .sos_dispatch import enabled, event, expire, init
 
 
-def run_once(store, send=None):
+def run_once(store, send=None, *, sandbox=False):
+    live=not sandbox and enabled()
     t=now()
     with store.db() as db:
         db.execute('BEGIN IMMEDIATE')
-        expire(db, store, enabled())
+        expire(db, store, sandbox or live)
+        db.execute('DELETE FROM sos_gps WHERE recorded<?',(t-180,))
         db.execute("UPDATE sos_outbox SET state='failed',lease=NULL WHERE state IN ('queued','leased') AND tries>=4 AND ready<=?",(t,))
         row=db.execute("""SELECT o.* FROM sos_outbox o JOIN sos_assignments a ON a.id=o.id
                           JOIN sos_requests r ON r.id=a.request_id
                           WHERE o.state IN ('queued','leased') AND o.ready<=? AND o.tries<4
                           AND a.active=1 AND r.status='awaiting_driver' AND r.deadline>?
-                          ORDER BY o.ready LIMIT 1""",(t,t)).fetchone() if enabled() else None
+                          ORDER BY o.ready LIMIT 1""",(t,t)).fetchone() if live else None
         if not row: return False
         lease=uid()
         db.execute("UPDATE sos_outbox SET state='leased',tries=tries+1,ready=?,lease=? WHERE id=?",(t+20,lease,row['id']))
@@ -30,7 +33,7 @@ def run_once(store, send=None):
     base=os.environ['MEDAI_SOS_PUBLIC_BASE_URL'].rstrip('/')
     attempt=row['id']
     try:
-        (send or send_gateway)(recipient,f'Med.ai: sign in to review a dispatch assignment: {base}/sos/portal',attempt)
+        (send or send_gateway)(recipient,f'Med.ai: sign in to review your time-limited dispatch offer: {base}/sos/portal#offer={attempt}',attempt)
         ok=True
     except Exception:
         ok=False
@@ -59,7 +62,17 @@ def send_gateway(to,text,key):
         raise ValueError('Gateway did not accept the message.')
 
 
+async def serve(store, *, sandbox=False):
+    while True:
+        try:
+            await asyncio.to_thread(run_once, store, sandbox=sandbox)
+        except Exception:
+            logging.getLogger(__name__).error('SOS worker iteration failed')
+        await asyncio.sleep(2)
+
+
 if __name__=='__main__':
+    from .sos_admin import open_store
     store=open_store()
     init(store)
     while True:

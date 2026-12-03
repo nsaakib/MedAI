@@ -1,0 +1,63 @@
+# Med.ai ambulance operations
+
+## Samsung USB and desktop portal
+
+Unlock the phone, enable USB debugging, connect a data cable, and authorize the PC. Stop any older process occupying port 8000 from its own terminal. Run these commands in separate Windows PowerShell terminals.
+
+```powershell
+cd D:\med_ai_flutter
+.\START_AMBULANCE_SANDBOX.ps1
+```
+
+```powershell
+cd D:\med_ai_flutter
+.\RUN_SAMSUNG_USB.ps1 -Sandbox
+```
+
+The launcher checks the sandbox API, locates the authorized Android device, and runs the equivalent of the following. Keep the cable attached and enable phone internet for street tiles.
+
+```powershell
+adb devices
+adb reverse tcp:18000 tcp:8000
+adb reverse --list
+flutter run --dart-define=API_BASE_URL=http://127.0.0.1:18000
+```
+
+Open [Partner Operations](http://127.0.0.1:8000/sos/portal) on the PC. Use separate fictional patient, operator, and driver sessions. The sandbox partner form can provision a test driver. Sign in with that driver in a second browser profile or tab. On a USB-connected phone, the portal is at [the reversed loopback address](http://127.0.0.1:18000/sos/portal). The sandbox launcher requires its existing database key and starts with OCR disabled. If the phone had a session against a different backend, sign in against the sandbox.
+
+Check the PC health endpoints before reinstalling. The config response should show `mode=sandbox`, `ambulance_flow=2`, and a tile source.
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:8000/health
+Invoke-RestMethod http://127.0.0.1:8000/api/sos/config
+```
+
+A reachable API and a working basemap are independent. Use **Refresh status** for the API and **Retry street tiles** for the map. If the phone shows a USB backend error, verify the serial and reverse mapping. `10.0.2.2` is an emulator address. Use the URL of your own trusted HTTPS origin for a networked build. The loopback commands provide local access.
+
+## Providers and live deployment
+
+Merge the SOS entries in [the backend environment template](backend/.env.example) into the existing private configuration. Live dispatch requires verified partner accounts, driver assignments, a trusted HTTPS reverse proxy, and a deployed backend. Use a tile provider approved for the expected traffic. The sandbox tile fallback is OpenStreetMap. Configure a Nominatim-compatible endpoint for address search and OSRM for route geometry and road-duration ranking. With those providers unavailable, booking still accepts a confirmed map/GPS pin, and tracking still displays fresh GPS fixes. Provider requests carry their relevant coordinates or search text. The optional SMS adapter accepts an HTTPS POST and returns `{"accepted":true}` upon acceptance. A gateway receipt indicates submission. The offer link requires sign-in and only resolves for an authorized active driver offer.
+
+To run the existing backend behind the trusted proxy with the current configuration:
+
+```powershell
+cd D:\med_ai_flutter\backend
+.\.venv\Scripts\python.exe -m uvicorn app.server:app --host 127.0.0.1 --port 8000 --proxy-headers --forwarded-allow-ips 127.0.0.1 --no-access-log
+```
+
+The SOS worker runs with the API lifespan when live dispatch is enabled or in the sandbox. Each request goes to one verified staffed partner at a time. The operator response window defaults to 90 seconds, and fallback is bounded by both a retry count and a total time budget. Verified staff authorize vehicle reservation. The assigned driver accepts separately. Where configured and comparable, road-duration estimates rank suitable vehicles with usable GPS. GPS freshness, accuracy, distance, and fleet capacity provide the fallback.
+
+For a device acceptance run, verify pickup search or map pin, destination, booking, operator approval, driver acceptance, pickup GPS, route, patient on board and completion. Also test decline, expiry with screens closed, cancellation, and a phone network interruption. The driver browser publishes foreground GPS and may pause when backgrounded or locked. Continuous background tracking requires a separate device or native integration. Live provider access, operational onboarding, and phone testing are prerequisites for a production launch.
+
+## Reference research
+
+The implementation is original Med.ai source. These projects supplied interaction and architecture references.
+
+| Repository and inspected revision | Applicable pattern and decision |
+| --- | --- |
+| [ankurdotio/uber-video at ef0ef76](https://github.com/ankurdotio/uber-video/tree/ef0ef76) | Map under staged booking panels, plus distinct request and driver acceptance states. Its React and Node stack stays out of Med.ai. The repository root did not show a license. |
+| [Taluxi at 68ac321](https://github.com/sitatec/Taluxi-Open-Source/tree/68ac321) | Flutter map-based passenger flow and separate driver location publishing. Used as a workflow reference. |
+| [Traccar Web at 2c9a1dd](https://github.com/traccar/traccar-web/tree/2c9a1dd) | Operational map and fleet/latest-position views. The existing same-origin Med.ai portal renders the dashboard without Traccar dependencies. |
+| [Traccar Client at 5062bc6](https://github.com/traccar/traccar-client/tree/5062bc6) | Apache-2.0 native GPS publishing reference. Native background GPS remains separate from the current web workflow. |
+
+Other discovery sources included the [Uber open-source organization](https://github.com/uber), [Uber-clone](https://github.com/topics/uber-clone), [ride-sharing](https://github.com/topics/ride-sharing), and [ride-hailing](https://github.com/topics/ride-hailing) topics. [OSRM API](https://project-osrm.org/docs/v5.24.0/api/) and the [OpenStreetMap tile policy](https://operations.osmfoundation.org/policies/tiles/) informed the provider integration.

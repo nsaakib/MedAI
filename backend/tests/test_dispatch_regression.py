@@ -1,4 +1,5 @@
 from concurrent.futures import ThreadPoolExecutor
+import time
 from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 from app.main import create_app
@@ -51,6 +52,127 @@ def request(c,pat,key,**kw):
 
 def reserve(c,p,item):
     return c.post(p[2]+'/requests/'+item['id']+'/assign',headers=p[0],json={'vehicle_id':p[4]})
+
+
+def test_hospital_approval_and_pickup_route(tmp_path, monkeypatch):
+    from app import sos_route
+
+    monkeypatch.setenv('MEDAI_SOS_SANDBOX_ROUTING_URL', 'https://routing.example.test')
+    app,c=client_for(tmp_path)
+    p=partner(c,'hospital')
+    patient, outsider=account(c,'patient'), account(c,'outsider')
+    hospitals=c.get('/api/sos/destinations',params={'q':'hospital'},headers=patient).json()
+    assert len(hospitals)==1 and 'phone' not in hospitals[0]
+    hospital=hospitals[0]
+    destination={'name':hospital['name'],'pin':{'lat':hospital['lat'],'lng':hospital['lng']}}
+    data=body('hospital_trip_001') | {'destination':destination,'allow_reroute':True}
+    response=c.post('/api/sos/requests',headers=patient,json=data)
+    assert response.status_code==200
+    trip=response.json()
+    assert trip['status']=='queued' and trip['deadline']-trip['created']==90
+    assert trip['destination']['name']==destination['name']
+    assert c.post('/api/sos/requests',headers=patient,json=data).json()['id']==trip['id']
+
+    approval=p[2]+'/requests/'+trip['id']+'/assign'
+    assert c.post(approval,headers=outsider,json={}).status_code==404
+    approved=c.post(approval,headers=p[0],json={}).json()
+    assert approved['status']=='awaiting_driver'
+    assert approved['assignment']['ambulance_id']==p[4]
+    assert c.post(approval,headers=p[0],json={}).status_code==409
+    offer=c.get(p[3],headers=p[1]).json()[0]
+    assert 'destination' not in offer and 'patient' not in offer
+    job=p[3]+'/'+approved['assignment']['id']
+    path='/api/sos/requests/'+trip['id']+'/route'
+    assert c.get(path,headers=patient).json()=={'points':[]}
+    assert c.get(path,headers=outsider).status_code==404
+    accepted=c.post(job,headers=p[1],json={'action':'accept'}).json()
+    assert accepted['destination']['name']==destination['name']
+    assert c.post(job,headers=p[1],json={'action':'accept'}).json()['status']=='dispatched'
+    assert c.get(path,headers=patient).json()=={'points':[]}
+    fix={'lat':23.79,'lng':90.41,'observed_at':now()}
+    assert c.post(job+'/location',headers=p[1],json=fix|{'observed_at':now()-60}).status_code==422
+    assert c.post(job+'/location',headers=p[1],json=fix).status_code==204
+    assert c.post(job+'/location',headers=p[1],json=fix).status_code==409
+
+    class RouterResponse:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {'routes':[{'geometry':{'coordinates':[[90.41,23.79],[90.405,23.784],[90.4,23.78]]}}]}
+
+    def route(url, **kwargs):
+        assert url=='https://routing.example.test/route/v1/driving/90.410000,23.790000;90.400000,23.780000'
+        assert kwargs['params']['geometries']=='geojson'
+        return RouterResponse()
+
+    monkeypatch.setattr(sos_route.httpx,'get',route)
+    assert c.get(path,headers=patient).json()['points'][1]=={'lat':23.784,'lng':90.405}
+    with app.state.store.db() as db:
+        db.execute('UPDATE sos_gps SET recorded=? WHERE vehicle_id=?',(now()-36,p[4]))
+    assert c.get(path,headers=patient).json()=={'points':[]}
+    for action in ('en_route','arrived','onboard'):
+        assert c.post(job,headers=p[1],json={'action':action}).json()['status']==action
+    assert request(c,patient,'new_onboard_trip01')['id']==trip['id']
+    assert c.post(job,headers=p[1],json={'action':'complete'}).json()['status']=='completed'
+
+
+def test_background_worker_reconciles_after_restart_without_viewer(tmp_path, monkeypatch):
+    monkeypatch.setenv('MEDAI_SOS_OPERATOR_TIMEOUT','45')
+    key=Fernet.generate_key()
+    old=create_app(tmp_path,key,False,sos_sandbox=True)
+    c=TestClient(old,base_url='http://127.0.0.1:8001')
+    partner(c,'stored_partner')
+    patient=account(c,'stored_patient')
+    trip=request(c,patient,'worker_restart_001',consent=False)
+    assert trip['deadline']-trip['created']==45
+    with old.state.store.db() as db:
+        db.execute('UPDATE sos_requests SET deadline=? WHERE id=?',(now()-1,trip['id']))
+    restarted=create_app(tmp_path,key,False,sos_sandbox=True)
+    with TestClient(restarted,base_url='http://127.0.0.1:8001'):
+        stop=time.monotonic()+5
+        while time.monotonic()<stop:
+            with restarted.state.store.db() as db:
+                state=db.execute('SELECT status FROM sos_requests WHERE id=?',(trip['id'],)).fetchone()[0]
+            if state=='no_coverage': break
+            time.sleep(.05)
+        assert state=='no_coverage'
+
+
+def test_authenticated_pickup_search_and_provider_failure(tmp_path, monkeypatch):
+    from app import sos_route
+
+    _, c=client_for(tmp_path)
+    patient=account(c,'address_patient')
+    path='/api/sos/pickup/search'
+    body={'address':'Fictional Dhaka landmark'}
+    assert c.post(path,json=body).status_code==401
+    monkeypatch.delenv('MEDAI_SOS_SANDBOX_GEOCODER_URL',raising=False)
+    assert c.post(path,headers=patient,json=body).status_code==503
+    monkeypatch.setenv('MEDAI_SOS_SANDBOX_GEOCODER_URL','https://search.example.test')
+
+    class Result:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return [{'display_name':'Fictional result','lat':'23.81','lon':'90.41'}]
+
+    def search(url, **kwargs):
+        assert url=='https://search.example.test/search'
+        assert kwargs['params']['countrycodes']=='bd'
+        assert kwargs['params']['q']==body['address']
+        return Result()
+
+    monkeypatch.setattr(sos_route.httpx,'get',search)
+    assert c.post(path,headers=patient,json=body).json()==[
+        {'address':'Fictional result','lat':23.81,'lng':90.41}]
+
+    def outage(*args, **kwargs):
+        raise sos_route.httpx.ConnectError('fixture unavailable')
+
+    monkeypatch.setattr(sos_route.httpx,'get',outage)
+    assert c.post(path,headers=patient,json=body).status_code==502
 
 
 def test_screenshot_and_full_advanced_trip(tmp_path):

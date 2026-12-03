@@ -324,6 +324,8 @@ class AppFrame extends StatelessWidget {
     this.tab = 0,
     this.brand = true,
     this.actions,
+    this.footer,
+    this.scrollBody = true,
     this.padding = 18,
   });
   final Widget child;
@@ -331,6 +333,8 @@ class AppFrame extends StatelessWidget {
   final bool back, bottom, brand;
   final int tab;
   final List<Widget>? actions;
+  final Widget? footer;
+  final bool scrollBody;
   final double padding;
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -431,34 +435,42 @@ class AppFrame extends StatelessWidget {
                       ),
                     ),
                     Expanded(
-                      child: SingleChildScrollView(
-                        key: PageStorageKey(title ?? 'page'),
-                        padding: EdgeInsets.fromLTRB(padding, 2, padding, 18),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            if (title != null && brand)
-                              Text(
-                                tr(title!),
-                                style: const TextStyle(
-                                  fontSize: 20,
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: -.5,
-                                ),
+                      child: !scrollBody
+                          ? child
+                          : SingleChildScrollView(
+                              key: PageStorageKey(title ?? 'page'),
+                              padding: EdgeInsets.fromLTRB(
+                                padding,
+                                2,
+                                padding,
+                                18,
                               ),
-                            if (subtitle != null)
-                              Padding(
-                                padding: const EdgeInsets.only(
-                                  top: 3,
-                                  bottom: 14,
-                                ),
-                                child: small(tr(subtitle!)),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  if (title != null && brand)
+                                    Text(
+                                      tr(title!),
+                                      style: const TextStyle(
+                                        fontSize: 20,
+                                        fontWeight: FontWeight.w700,
+                                        letterSpacing: -.5,
+                                      ),
+                                    ),
+                                  if (subtitle != null)
+                                    Padding(
+                                      padding: const EdgeInsets.only(
+                                        top: 3,
+                                        bottom: 14,
+                                      ),
+                                      child: small(tr(subtitle!)),
+                                    ),
+                                  child,
+                                ],
                               ),
-                            child,
-                          ],
-                        ),
-                      ),
+                            ),
                     ),
+                    if (footer != null) footer!,
                     if (bottom) BottomBar(tab: tab),
                   ],
                 ),

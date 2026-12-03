@@ -127,6 +127,10 @@ class _SosAddressPickerState extends State<SosAddressPicker> {
             'বাড়ি, রাস্তা বা পরিচিত জায়গা',
             'House, road or landmark',
           ),
+          hintText: st(
+            'যেমন: বড় মসজিদের পাশে, নীল গেটের বাড়ি',
+            'e.g. beside the big mosque, house with a blue gate',
+          ),
         ),
       ),
       if (widget.searchEnabled)
@@ -138,8 +142,8 @@ class _SosAddressPickerState extends State<SosAddressPicker> {
       else
         Text(
           st(
-            'এখানে ঠিকানা লিখুন, তারপর ম্যাপে জায়গা ঠিক করুন।',
-            'Write the address here, then set the place on the map.',
+            'চালক যেন সহজে চিনতে পারেন, এমন ঠিকানা বা জায়গা লিখুন। ম্যাপের পিনটিও ঠিক জায়গায় রাখুন।',
+            'Write an address or landmark the driver can recognise. Keep the map pin on the right place too.',
           ),
         ),
       if (searching) const LinearProgressIndicator(),
@@ -161,7 +165,7 @@ class _SosAddressPickerState extends State<SosAddressPicker> {
       OutlinedButton(
         onPressed: () => Navigator.pop(context, {'address': field.text.trim()}),
         child: Text(
-          st('শুধু ঠিকানা যোগ করুন', 'Add as a note to the map location'),
+          st('এই তথ্য যোগ করুন', 'Add this note to the map location'),
         ),
       ),
     ],

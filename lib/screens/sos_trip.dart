@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:latlong2/latlong.dart' show LatLng;
+import 'package:latlong2/latlong.dart' show Distance, LatLng, LengthUnit;
 
 import 'sos_text.dart';
 
@@ -132,67 +132,90 @@ class SosChoice extends StatelessWidget {
 }
 
 /// Headline and one plain sentence for each status the server can report.
-(String, String) sosStatus(String? state) => switch (state) {
-  'queued' => (
-    st('অনুরোধ পাঠানো হয়েছে', 'Request sent'),
-    st(
-      'সেবাকেন্দ্রের উত্তরের অপেক্ষায়। এখনো অ্যাম্বুলেন্স নিশ্চিত হয়নি।',
-      'Waiting for the center to answer. No ambulance is confirmed yet.',
-    ),
-  ),
-  'awaiting_driver' => (
-    st('অপারেটর অনুরোধ দেখেছেন', 'The operator has seen it'),
-    st(
-      'চালকের উত্তরের অপেক্ষায়। এখনো অ্যাম্বুলেন্স নিশ্চিত হয়নি।',
-      'Waiting for the driver to accept. No ambulance is confirmed yet.',
-    ),
-  ),
-  'dispatched' => (
-    st('অ্যাম্বুলেন্স নিশ্চিত হয়েছে', 'Ambulance confirmed'),
-    st(
-      'চালক রাজি হয়েছেন, এখন রওনা হবেন।',
-      'The driver accepted and will set off.',
-    ),
-  ),
-  'en_route' => (
-    st('চালক রওনা হয়েছেন', 'The driver is on the way'),
-    st('ফোন কাছে রাখুন।', 'Keep your phone close.'),
-  ),
-  'arrived' => (
-    st('অ্যাম্বুলেন্স পৌঁছেছে', 'The ambulance has arrived'),
-    st('চালকের সঙ্গে দেখা করুন।', 'Please meet the driver.'),
-  ),
-  'onboard' => (
-    st('রোগী অ্যাম্বুলেন্সে আছেন', 'Patient on board'),
-    st('হাসপাতালের পথে।', 'On the way to hospital.'),
-  ),
-  'cancel_requested' => (
-    st('বাতিলের অনুরোধ পাঠানো হয়েছে', 'Cancellation requested'),
-    st(
-      'সেবাকেন্দ্র এখনো বাতিল নিশ্চিত করেনি।',
-      'The center has not confirmed it yet.',
-    ),
-  ),
-  'completed' => (
-    st('সেবা শেষ হয়েছে', 'Trip completed'),
-    st('আপনার সুস্থতা কামনা করি।', 'We wish you well.'),
-  ),
-  'cancelled' => (
-    st('অনুরোধ বাতিল হয়েছে', 'Request cancelled'),
-    st('কোনো অ্যাম্বুলেন্স আসছে না।', 'No ambulance is coming.'),
-  ),
-  'no_coverage' => (
-    st('অ্যাম্বুলেন্স পাওয়া যায়নি', 'No ambulance found'),
-    st(
-      'কোনো অ্যাম্বুলেন্স আসছে না। এখনই ৯৯৯-এ কল করুন।',
-      'No ambulance is coming. Call 999 now.',
-    ),
-  ),
-  _ => (
-    st('অবস্থা জানা যায়নি', 'Status unknown'),
-    st('জরুরি হলে ৯৯৯-এ কল করুন।', 'In an emergency, call 999.'),
-  ),
-};
+(String, String) sosStatus(String? state, {bool seen = false}) =>
+    switch (state) {
+      'queued' when seen => (
+        st(
+          'সেবাকেন্দ্রের স্ক্রিনে অনুরোধ এসেছে',
+          'Now on the center\'s screen',
+        ),
+        st(
+          'সেবাকেন্দ্রের উত্তরের অপেক্ষায়। এখনো অ্যাম্বুলেন্স নিশ্চিত হয়নি।',
+          'Waiting for the center to answer. No ambulance is confirmed yet.',
+        ),
+      ),
+      'queued' => (
+        st('অনুরোধ পাঠানো হয়েছে', 'Request sent'),
+        st(
+          'সেবাকেন্দ্রের উত্তরের অপেক্ষায়। এখনো অ্যাম্বুলেন্স নিশ্চিত হয়নি।',
+          'Waiting for the center to answer. No ambulance is confirmed yet.',
+        ),
+      ),
+      'awaiting_driver' => (
+        st('অপারেটর অনুরোধ দেখেছেন', 'The operator has seen it'),
+        st(
+          'চালকের উত্তরের অপেক্ষায়। এখনো অ্যাম্বুলেন্স নিশ্চিত হয়নি।',
+          'Waiting for the driver to accept. No ambulance is confirmed yet.',
+        ),
+      ),
+      'dispatched' => (
+        st('অ্যাম্বুলেন্স নিশ্চিত হয়েছে', 'Ambulance confirmed'),
+        st(
+          'চালক রাজি হয়েছেন, এখন রওনা হবেন।',
+          'The driver accepted and will set off.',
+        ),
+      ),
+      'en_route' => (
+        st('চালক রওনা হয়েছেন', 'The driver is on the way'),
+        st('ফোন কাছে রাখুন।', 'Keep your phone close.'),
+      ),
+      'arrived' => (
+        st('অ্যাম্বুলেন্স পৌঁছেছে', 'The ambulance has arrived'),
+        st('চালকের সঙ্গে দেখা করুন।', 'Please meet the driver.'),
+      ),
+      'onboard' => (
+        st('রোগী অ্যাম্বুলেন্সে আছেন', 'Patient on board'),
+        st('হাসপাতালের পথে।', 'On the way to hospital.'),
+      ),
+      'cancel_requested' => (
+        st('বাতিলের অনুরোধ পাঠানো হয়েছে', 'Cancellation requested'),
+        st(
+          'সেবাকেন্দ্র এখনো বাতিল নিশ্চিত করেনি।',
+          'The center has not confirmed it yet.',
+        ),
+      ),
+      'completed' => (
+        st('সেবা শেষ হয়েছে', 'Trip completed'),
+        st('আপনার সুস্থতা কামনা করি।', 'We wish you well.'),
+      ),
+      'cancelled' => (
+        st('অনুরোধ বাতিল হয়েছে', 'Request cancelled'),
+        st('কোনো অ্যাম্বুলেন্স আসছে না।', 'No ambulance is coming.'),
+      ),
+      'no_coverage' => (
+        st('অ্যাম্বুলেন্স পাওয়া যায়নি', 'No ambulance found'),
+        st(
+          'কোনো অ্যাম্বুলেন্স আসছে না। এখনই ৯৯৯-এ কল করুন।',
+          'No ambulance is coming. Call 999 now.',
+        ),
+      ),
+      _ => (
+        st('অবস্থা জানা যায়নি', 'Status unknown'),
+        st('জরুরি হলে ৯৯৯-এ কল করুন।', 'In an emergency, call 999.'),
+      ),
+    };
+
+/// Metres between the reported ambulance and the pickup, ignoring roads.
+double? straightLine(Map<String, dynamic> request) {
+  final at = (request['assignment'] as Map?)?['location'] as Map?;
+  final to = request['pickup'] as Map?;
+  if (at == null || to?['lat'] is! num || to?['lng'] is! num) return null;
+  return const Distance().as(
+    LengthUnit.Meter,
+    LatLng((at['lat'] as num).toDouble(), (at['lng'] as num).toDouble()),
+    LatLng((to!['lat'] as num).toDouble(), (to['lng'] as num).toDouble()),
+  );
+}
 
 class SosTripView extends StatelessWidget {
   const SosTripView({
@@ -234,7 +257,7 @@ class SosTripView extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final state = request['status'] as String?;
-    final (title, detail) = sosStatus(state);
+    final (title, detail) = sosStatus(state, seen: request['seen_at'] != null);
     final step = state == 'onboard' ? 4 : steps.indexOf(state ?? '');
     final trip = request['assignment'] as Map?;
     final confirmed = trip != null && state != 'awaiting_driver';
@@ -302,7 +325,9 @@ class SosTripView extends StatelessWidget {
         ],
         if (coming) ...[
           const SizedBox(height: 14),
-          if (live && roadFresh && road.seconds != null && road.metres != null)
+          // Road times assume empty roads and badly underestimate Dhaka
+          // traffic, so the patient sees road distance only, never minutes.
+          if (live && roadFresh && road.metres != null)
             Container(
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
@@ -312,43 +337,39 @@ class SosTripView extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Wrap(
-                    spacing: 18,
-                    crossAxisAlignment: WrapCrossAlignment.end,
-                    children: [
-                      Text(
-                        st(
-                          'প্রায় ${sn((road.seconds! / 60).ceil().clamp(1, 999))} মিনিট',
-                          'About ${(road.seconds! / 60).ceil().clamp(1, 999)} min',
-                        ),
-                        style: text.headlineSmall?.copyWith(fontSize: 30),
-                      ),
-                      Text(
-                        st(
-                          '${sn((road.metres! / 1000).toStringAsFixed(1))} কিমি দূরে',
-                          '${(road.metres! / 1000).toStringAsFixed(1)} km away',
-                        ),
-                        style: text.titleMedium,
-                      ),
-                    ],
+                  Text(
+                    st(
+                      'রাস্তায় ${sn((road.metres! / 1000).toStringAsFixed(1))} কিমি দূরে',
+                      '${(road.metres! / 1000).toStringAsFixed(1)} km away by road',
+                    ),
+                    style: text.headlineSmall?.copyWith(fontSize: 28),
                   ),
                   Text(
                     st(
-                      'এটি আনুমানিক সময়। যানজট ধরা হয়নি, দেরি হতে পারে।',
-                      'An estimate that does not include traffic. It may take longer.',
+                      'যানজটের কারণে পৌঁছানোর সময় বলা যাচ্ছে না। ম্যাপে অ্যাম্বুলেন্সটি দেখুন।',
+                      'Traffic makes the arrival time unknown. Watch the ambulance on the map.',
                     ),
                     style: text.bodySmall,
                   ),
                 ],
               ),
             )
-          else
+          else ...[
+            if (straightLine(request) case final metres? when live)
+              Text(
+                st(
+                  'সোজা দূরত্ব প্রায় ${sn((metres / 1000).toStringAsFixed(1))} কিমি। রাস্তায় দূরত্ব বেশি হবে।',
+                  'About ${(metres / 1000).toStringAsFixed(1)} km away in a straight line. The road distance is longer.',
+                ),
+                style: text.titleMedium,
+              ),
             Text(
               st(
                 'পৌঁছানোর সময় এখন জানা যাচ্ছে না।',
                 'Arrival time is not available right now.',
               ),
             ),
+          ],
         ],
         if (confirmed) ...[
           const SizedBox(height: 10),

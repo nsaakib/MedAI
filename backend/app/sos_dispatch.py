@@ -108,6 +108,7 @@ class Intake(ServiceSearch):
     phone: str = Field(max_length=20)
     address: str = Field(default='', max_length=220)
     note: str = Field(default='', max_length=350)
+    emergency: Literal['accident','unconscious','breathing','chest_pain','injury','other'] | None = None
     consent: Literal[True]
     allow_reroute: bool = False
     destination: Destination | None = None
@@ -420,7 +421,13 @@ def register_sos(app, store, auth):
                         JOIN sos_vehicles v ON v.id=a.vehicle_id WHERE a.request_id=? AND a.active=1""",
                          (r['id'],)).fetchone()
         result={k:r[k] for k in ('id','status','created','updated','deadline')}
-        result.update(org=org_info(store,org) if org else None, eta_min=None)
+        result.update(org=org_info(store,org) if org else None, eta_min=None, seen_at=None)
+        if r['org_id']:
+            # Only an operator of the center now holding the request counts.
+            seen=db.execute("""SELECT MIN(e.created) FROM sos_events e JOIN sos_members m
+                ON m.user_id=e.actor AND m.org_id=? AND m.role='operator'
+                WHERE e.target=? AND e.action='operator_seen'""",(r['org_id'],r['id'])).fetchone()[0]
+            result['seen_at']=seen
         if mode!='patient': result['patient']=data
         else: result['pickup']={k:data[k] for k in ('lat','lng','accuracy','address') if k in data}
         if data.get('destination'):
@@ -539,6 +546,7 @@ def register_sos(app, store, auth):
                 original={k:v for k,v in store.decrypt(prior['payload']).items() if k!='last_driver_reason'}
                 original.setdefault('allow_reroute',False)
                 original.setdefault('destination',None)
+                original.setdefault('emergency',None)
                 if original['destination']:
                     original['destination'].setdefault('hospital_id',None)
                     original['destination'].setdefault('address','')
@@ -607,6 +615,12 @@ def register_sos(app, store, auth):
                 db.execute("""UPDATE sos_members SET last_seen=? WHERE user_id=? AND org_id=? AND role='operator'
                     AND last_seen<?""",(now(),user['id'],org,now()-10))
             rows=db.execute(f'SELECT * FROM sos_requests WHERE org_id=? AND (status IN {ACTIVE} OR updated>?) ORDER BY status IN {ACTIVE} DESC,created DESC LIMIT 60',(org,now()-7*86400)).fetchall()
+            # The patient app reports when a waiting request first reached an operator's board.
+            for r in rows:
+                if r['status']=='queued' and not db.execute("""SELECT 1 FROM sos_events e JOIN sos_members m
+                        ON m.user_id=e.actor AND m.org_id=? AND m.role='operator'
+                        WHERE e.target=? AND e.action='operator_seen'""",(org,r['id'])).fetchone():
+                    event(db,user['id'],r['id'],'operator_seen')
             result=[]
             for r in rows:
                 result.append(detail(db,r,'operator'))

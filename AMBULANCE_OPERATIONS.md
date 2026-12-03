@@ -51,6 +51,16 @@ The SOS worker runs with the API lifespan when live dispatch is enabled or in th
 
 For a device acceptance run, verify pickup search or map pin, destination, booking, operator approval, driver acceptance, pickup GPS, route, patient on board and completion. Also test decline, expiry with screens closed, cancellation, and a phone network interruption. The driver browser publishes foreground GPS and may pause when backgrounded or locked. Continuous background tracking requires a separate device or native integration. Live provider access, operational onboarding, and phone testing are prerequisites for a production launch.
 
+## Local road routing (free, development only)
+
+Road distance and arrival time come from OSRM running on this PC in WSL Ubuntu, using OpenStreetMap Bangladesh data. [backend/tools/osrm_local.sh](backend/tools/osrm_local.sh) installs it, prepares the map and starts it. Close Chrome before `setup`. WSL is capped in `%USERPROFILE%\.wslconfig` at 3 GB of RAM.
+
+After the restart, run [backend/tools/START_LOCAL_ROUTING.ps1](backend/tools/START_LOCAL_ROUTING.ps1). WSL powers Ubuntu off when no Windows session is attached, so the script keeps a hidden one open.
+
+Measured on this PC (8 GB RAM, i3-6006U, 2026-12-03): about 13 minutes of preprocessing; peak RAM 2.65 GB for extract and 0.54 GB each for partition and customize; 960 MB of map files; the routing server uses about 0.7 GB.
+
+Start the backend with `MEDAI_SOS_SANDBOX_ROUTING_URL=http://127.0.0.1:5000`. Plain `http` is accepted only for loopback addresses. When OSRM is not running, the app shows no arrival time.
+
 ## Reference research
 
 The implementation is original Med.ai source. These projects supplied interaction and architecture references.

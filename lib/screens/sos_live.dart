@@ -88,14 +88,14 @@ class EmergencySosEntry extends StatelessWidget {
   );
 }
 
-/// Sent to the operator with the note, in English and Bangla.
+/// Sent as the request's `emergency` field. Keys match the server.
 const emergencyTypes = [
-  ('Accident', 'দুর্ঘটনা', Icons.car_crash_outlined),
-  ('Unconscious', 'অজ্ঞান', Icons.airline_seat_flat_outlined),
-  ('Breathing difficulty', 'শ্বাসকষ্ট', Icons.air),
-  ('Chest pain', 'বুকে ব্যথা', Icons.monitor_heart_outlined),
-  ('Injury', 'আঘাত', Icons.healing_outlined),
-  ('Other', 'অন্যান্য', Icons.more_horiz),
+  ('accident', 'Accident', 'দুর্ঘটনা', Icons.car_crash_outlined),
+  ('unconscious', 'Unconscious', 'অজ্ঞান', Icons.airline_seat_flat_outlined),
+  ('breathing', 'Breathing difficulty', 'শ্বাসকষ্ট', Icons.air),
+  ('chest_pain', 'Chest pain', 'বুকে ব্যথা', Icons.monitor_heart_outlined),
+  ('injury', 'Injury', 'আঘাত', Icons.healing_outlined),
+  ('other', 'Other', 'অন্যান্য', Icons.more_horiz),
 ];
 
 class EmergencySosLive extends StatefulWidget {
@@ -133,6 +133,8 @@ class _EmergencySosLiveState extends State<EmergencySosLive>
   // The phone setting that blocks GPS, opened by the main button.
   Future<bool> Function()? gpsSettings;
   bool gpsSettingsOpened = false;
+  // Location is on but Med.ai is not allowed to use it.
+  bool gpsDenied = false;
   bool checkingNear = false, confirming = false;
   bool roadEnabled = false, loadingRoad = false, addressSearch = false;
   int serverOffset = 0, requestVersion = 0, gpsVersion = 0;
@@ -419,6 +421,7 @@ class _EmergencySosLiveState extends State<EmergencySosLive>
       gpsSettings = null;
     });
     Future<bool> Function()? blockedBy;
+    var denied = false;
     // A pin placed while GPS is still searching wins over the GPS result.
     bool current() => mounted && version == gpsVersion;
     try {
@@ -435,6 +438,7 @@ class _EmergencySosLiveState extends State<EmergencySosLive>
         if (permission == LocationPermission.deniedForever) {
           blockedBy = Geolocator.openAppSettings;
         }
+        denied = true;
         throw StateError('Location denied.');
       }
       final p = await Geolocator.getCurrentPosition(
@@ -455,6 +459,7 @@ class _EmergencySosLiveState extends State<EmergencySosLive>
           gps = false;
           gpsFailed = true;
           gpsSettings = blockedBy;
+          gpsDenied = denied;
         });
       }
     }
@@ -543,15 +548,12 @@ class _EmergencySosLiveState extends State<EmergencySosLive>
         }
         return;
       }
-      final kind = emergencyTypes.where((e) => e.$1 == emergency).firstOrNull;
       draft = {
         ...pickupJson(p),
         'phone': number,
         'address': address,
-        'note': [
-          if (kind != null) 'Emergency: ${kind.$1} / ${kind.$2}',
-          if (notes.text.trim().isNotEmpty) notes.text.trim(),
-        ].join('\n'),
+        'note': notes.text.trim(),
+        'emergency': ?emergency,
         'equipment': equipment.toList(),
         'category': category,
         'consent': true,
@@ -737,7 +739,12 @@ class _EmergencySosLiveState extends State<EmergencySosLive>
       )
     else if (pickup == null)
       SosNotice(
-        gpsFailed
+        gpsFailed && gpsDenied
+            ? st(
+                'Med.ai-কে লোকেশন ব্যবহারের অনুমতি দেওয়া হয়নি। অনুমতি দিন, অথবা নিচে ঠিকানা বা চেনা জায়গা লিখে ম্যাপে জায়গা দেখান।',
+                'Med.ai is not allowed to use your location. Allow it, or write an address or landmark below and show the place on the map.',
+              )
+            : gpsFailed
             ? st(
                 'অবস্থান পাওয়া যায়নি। ফোনের লোকেশন চালু করে আবার চেষ্টা করুন, অথবা নিচে ঠিকানা খুঁজুন।',
                 'Location not found. Turn on location and try again, or search an address below.',
@@ -763,7 +770,12 @@ class _EmergencySosLiveState extends State<EmergencySosLive>
     SosRow(
       icon: Icons.search,
       title: address.isEmpty
-          ? st('ঠিকানা খুঁজুন বা লিখুন', 'Search or add an address')
+          ? (addressSearch
+                ? st('ঠিকানা খুঁজুন বা লিখুন', 'Search or add an address')
+                : st(
+                    'ঠিকানা বা চেনা জায়গা লিখুন',
+                    'Add an address or landmark',
+                  ))
           : address,
       onTap: choosePickupAddress,
     ),
@@ -815,14 +827,15 @@ class _EmergencySosLiveState extends State<EmergencySosLive>
       spacing: 8,
       runSpacing: 8,
       children: [
-        for (final (en, bn, icon) in emergencyTypes)
+        for (final (key, en, bn, icon) in emergencyTypes)
           SosChoice(
             label: st(bn, en),
             icon: icon,
-            selected: emergency == en,
+            selected: emergency == key,
             onTap: frozen
                 ? null
-                : () => setState(() => emergency = emergency == en ? null : en),
+                : () =>
+                      setState(() => emergency = emergency == key ? null : key),
           ),
       ],
     ),
@@ -1108,6 +1121,8 @@ class _EmergencySosLiveState extends State<EmergencySosLive>
               pickup == null
                   ? (gpsSettings == null
                         ? st('আমার অবস্থান খুঁজুন', 'Find my location')
+                        : gpsDenied
+                        ? st('লোকেশনের অনুমতি দিন', 'Allow location')
                         : st('লোকেশন চালু করুন', 'Turn on location'))
                   : st('এই জায়গা ঠিক আছে', 'This location is correct'),
             ),

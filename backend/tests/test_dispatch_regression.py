@@ -119,6 +119,26 @@ def test_hospital_approval_and_pickup_route(tmp_path, monkeypatch):
     assert c.post(job,headers=p[1],json={'action':'complete'}).json()['status']=='completed'
 
 
+def test_emergency_type_and_operator_seen(tmp_path):
+    _,c=client_for(tmp_path)
+    p=partner(c,'seen_center')
+    patient=account(c,'seen_patient')
+    bad=c.post('/api/sos/requests',headers=patient,json=body('seen_trip_bad_001')|{'emergency':'unknown'})
+    assert bad.status_code==422
+    data=body('seen_trip_000001')|{'emergency':'breathing'}
+    trip=c.post('/api/sos/requests',headers=patient,json=data).json()
+    assert trip['status']=='queued' and trip['seen_at'] is None
+    assert c.post('/api/sos/requests',headers=patient,json=data).json()['id']==trip['id']
+    board=c.post(p[2]+'/board',headers=p[0]).json()
+    assert board['requests'][0]['patient']['emergency']=='breathing'
+    seen=c.get('/api/sos/requests',headers=patient).json()[0]['seen_at']
+    assert isinstance(seen,int)
+    c.post(p[2]+'/board',headers=p[0])
+    assert c.get('/api/sos/requests',headers=patient).json()[0]['seen_at']==seen
+    with c.app.state.store.db() as db:
+        assert db.execute("SELECT COUNT(*) FROM sos_events WHERE target=? AND action='operator_seen'",(trip['id'],)).fetchone()[0]==1
+
+
 def test_background_worker_reconciles_after_restart_without_viewer(tmp_path, monkeypatch):
     monkeypatch.setenv('MEDAI_SOS_OPERATOR_TIMEOUT','45')
     key=Fernet.generate_key()
@@ -338,3 +358,14 @@ def test_sandbox_has_no_simulated_fleet(tmp_path):
     app,c=client_for(tmp_path)
     assert app.state.sos_sandbox
     assert c.get('/api/ambulance-simulation/demo/fleet',headers=account(c,'patient')).status_code==404
+
+
+def test_routing_url_allows_plain_http_only_on_this_machine(monkeypatch):
+    from app.sos_route import routing_base
+    for url,expected in (('http://127.0.0.1:5000','http://127.0.0.1:5000'),('http://localhost:5000/','http://localhost:5000'),
+                         ('https://routing.example.test','https://routing.example.test'),
+                         ('http://routing.example.test',None),('http://127.0.0.1.example.test',None),
+                         ('http://user:pw@127.0.0.1:5000',None),('ftp://127.0.0.1',None)):
+        monkeypatch.setenv('MEDAI_SOS_SANDBOX_ROUTING_URL',url)
+        assert routing_base(True)==expected,url
+

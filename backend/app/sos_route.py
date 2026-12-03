@@ -16,7 +16,9 @@ def provider_base(service, sandbox):
     value = os.getenv(prefix+service+'_URL', '').strip()
     try:
         url = urlsplit(value)
-        if (url.scheme == 'https' and url.hostname and not
+        # Plain http only for a service on this same machine, such as local OSRM.
+        local = url.hostname in ('127.0.0.1', 'localhost', '::1')
+        if ((url.scheme == 'https' or (url.scheme == 'http' and local)) and url.hostname and not
                 (url.username or url.password or url.query or url.fragment)):
             return value.rstrip('/')
     except ValueError:

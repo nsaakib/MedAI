@@ -3,6 +3,7 @@ const get = id => document.getElementById(id);
 let token = '', permissions = [], last = '', running = false, generation = 0, gpsWatch = null;
 const labels = {queued:'Waiting for operator',awaiting_driver:'Reserved · waiting for driver',dispatched:'Driver accepted',en_route:'On the way',arrived:'At patient location',cancel_requested:'Cancellation pending',no_coverage:'No confirmed ambulance',out_of_service:'Out of service',on_the_way:'On the way',at_patient_location:'At patient location',manual:'Call driver manually',submitted_to_gateway:'Submitted to SMS gateway (not delivery confirmation)'};
 const label = s => labels[s] || String(s).replaceAll('_',' ');
+const emergencies = {accident:'Accident · দুর্ঘটনা',unconscious:'Unconscious · অজ্ঞান',breathing:'Breathing difficulty · শ্বাসকষ্ট',chest_pain:'Chest pain · বুকে ব্যথা',injury:'Injury · আঘাত',other:'Other · অন্যান্য'};
 const status = (text,error=false) => { get('notice').textContent=text; get('notice').classList.toggle('error',error); };
 function el(tag,text='',cls='') { const n=document.createElement(tag); n.textContent=text; if(cls)n.className=cls; return n; }
 function action(text,fn,cls='') {
@@ -213,7 +214,8 @@ function driverPanels(container,base,jobs) {
     line(panel,'Ambulance',j.assignment?.ambulance_id);
     if(j.patient){
       const contact=el('p','Patient contact: ');contact.append(phoneLink(j.patient.phone));panel.append(contact);
-      line(panel,'Address',j.patient.address||'Use coordinates');line(panel,'Incident note',j.patient.note||'Not supplied');
+      line(panel,'Emergency',emergencies[j.patient.emergency]||'Not supplied');
+      line(panel,'Address / landmark',j.patient.address||'Use coordinates');line(panel,'Incident note',j.patient.note||'Not supplied');
       panel.append(mapLink(j.patient));
     }
     if(j.destination){
@@ -304,7 +306,8 @@ function operatorPanels(container,base,board){
     }
     if(r.patient){
       const contact=el('p','Patient contact: ');contact.append(phoneLink(r.patient.phone));panel.append(contact);
-      line(panel,'Address',r.patient.address||'Use coordinates');
+      line(panel,'Emergency',emergencies[r.patient.emergency]||'Not supplied');
+      line(panel,'Address / landmark',r.patient.address||'Use coordinates');
       line(panel,'Location',r.patient.lat+', '+r.patient.lng);
       line(panel,'Incident note',r.patient.note||'Not supplied');
       line(panel,'Requested equipment',r.patient.equipment.join(', ')||'Not specified');

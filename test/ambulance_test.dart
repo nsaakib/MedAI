@@ -209,7 +209,8 @@ void main() {
     await settle(tester);
     final body = server.sent.single;
     expect(body['phone'], '01712345678');
-    expect(body['note'], 'Emergency: Chest pain / বুকে ব্যথা');
+    expect(body['emergency'], 'chest_pain');
+    expect(body['note'], '');
     expect(body['consent'], true);
     expect(body['lat'], isA<double>());
     expect(find.text('অনুরোধ পাঠানো হয়েছে'), findsOneWidget);
@@ -331,6 +332,33 @@ void main() {
     await close(tester);
   });
 
+  testWidgets('a refused permission says so and opens the app settings', (
+    tester,
+  ) async {
+    const channel = MethodChannel('flutter.baseflow.com/geolocator');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    var opened = 0;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      switch (call.method) {
+        case 'isLocationServiceEnabled':
+          return true;
+        case 'checkPermission':
+          return 1;
+        case 'openAppSettings':
+          opened++;
+          return true;
+      }
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await open(tester, Server());
+    expect(find.textContaining('অনুমতি দেওয়া হয়নি'), findsOneWidget);
+    await tester.tap(find.text('লোকেশনের অনুমতি দিন'));
+    await settle(tester);
+    expect(opened, 1);
+    await close(tester);
+  });
+
   testWidgets('a lost reply is retried with the same request key', (
     tester,
   ) async {
@@ -379,9 +407,10 @@ void main() {
     final server = Server()..trip = tracked('en_route');
     await open(tester, server);
     expect(find.text('চালক রওনা হয়েছেন'), findsOneWidget);
-    expect(find.text('প্রায় ৭ মিনিট'), findsOneWidget);
-    expect(find.text('২.৩ কিমি দূরে'), findsOneWidget);
-    expect(find.textContaining('যানজট ধরা হয়নি'), findsOneWidget);
+    // Road distance only: free-flow minutes would understate Dhaka traffic.
+    expect(find.text('রাস্তায় ২.৩ কিমি দূরে'), findsOneWidget);
+    expect(find.textContaining('মিনিট'), findsNothing);
+    expect(find.textContaining('পৌঁছানোর সময় বলা যাচ্ছে না'), findsOneWidget);
     expect(find.text('চালককে কল করুন'), findsOneWidget);
     expect(find.text('AMB-102'), findsOneWidget);
     expect(find.byType(PolylineLayer), findsOneWidget);
@@ -415,6 +444,34 @@ void main() {
     await open(tester, server);
     expect(find.text('পৌঁছানোর সময় এখন জানা যাচ্ছে না।'), findsOneWidget);
     expect(find.textContaining('কিমি দূরে'), findsNothing);
+    // Straight-line distance is labelled as such and never becomes an ETA.
+    expect(
+      find.text('সোজা দূরত্ব প্রায় ১.৫ কিমি। রাস্তায় দূরত্ব বেশি হবে।'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('মিনিট'), findsNothing);
+    await close(tester);
+  });
+
+  testWidgets('a request seen by the center is still not confirmed', (
+    tester,
+  ) async {
+    final server = Server()
+      ..trip = {
+        'id': 'abcdef1234567890',
+        'status': 'queued',
+        'created': now(),
+        'updated': now(),
+        'seen_at': now(),
+        'pickup': {'lat': 23.81, 'lng': 90.41},
+        'org': {'name': 'Test Center', 'phone': '01711111111'},
+      };
+    await open(tester, server);
+    expect(find.text('সেবাকেন্দ্রের স্ক্রিনে অনুরোধ এসেছে'), findsOneWidget);
+    expect(
+      find.textContaining('এখনো অ্যাম্বুলেন্স নিশ্চিত হয়নি'),
+      findsOneWidget,
+    );
     await close(tester);
   });
 

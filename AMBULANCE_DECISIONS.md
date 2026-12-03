@@ -6,13 +6,16 @@ Decided by the project owner on 2026-12-03. Change an entry only with a new deci
 | --- | --- |
 | Foundation | Extend the existing FastAPI dispatch engine. Owner delegated the choice. The in-memory ambulance simulator was removed. |
 | Voice | No voice or microphone feature in the ambulance section. Voice input elsewhere, including AI Chat, stays. |
-| Maps | Owner delegated the choice. Selected: Stadia Maps with the existing `flutter_map` widget. No account or payment yet. Check Dhaka routes and ETAs before launch. |
+| Budget | ৳0 (2026-12-03). Only genuinely free resources. No paid trials, payment details, domains or paid services without asking the owner first. |
+| Maps | `flutter_map` with free OpenStreetMap tiles for development. Stadia Maps stays an option only if a free tier fits. No account or payment. |
+| Routing and ETA | OSRM on the owner's PC for development only, with OpenStreetMap Bangladesh data. The backend calls any OSRM-format URL, so it can be deployed later. Never show a made-up road ETA. The patient sees road distance only, never minutes: OSRM assumes empty roads and badly underestimates Dhaka traffic (owner chose this on 2026-12-03). Road times are still used to compare ambulances for the operator. Without routing, the app shows a straight-line distance labelled as such. |
+| Address search | Map pin plus a Bangla address or landmark note. No paid search API. |
 | GPS | Hybrid. Driver phone GPS first, dedicated vehicle trackers later. |
 | Driver management | Hybrid. PWA/website first, then an Android driver app when needed. Background GPS is the expected reason. |
 | Ambulance UI | Full redesign inspired by ride-hailing apps: Bangla first, large controls, few steps, 999 always reachable. Main navigation and unrelated features stay as they are. |
 | Clinic website | Not started. Needs separate approval. |
 | Patient UI (Phase 1) | Approved by the owner on 2026-12-03 after testing on a Samsung A52. |
-| Requests without an account | Planned for Phase 5: phone OTP verification and abuse protection (rate limits, repeat-number checks). Not built yet. |
+| Requests without an account | Planned for Phase 5: phone OTP verification and abuse protection (rate limits, repeat-number checks). Not built, and OTP is not available, until a real verification service exists. No paid SMS service now. |
 
 ## Not decided yet
 
@@ -30,3 +33,25 @@ Not done yet:
 - Testing with elderly users.
 
 Tested on a Samsung A52 (Android 14) with the local sandbox on 2026-12-03: GPS, request, assignment, tracking, stale GPS, server outage and recovery, app restart, completion and cancellation. Driver movement was scripted test data. After their fixes, the owner confirmed 999 opens the dialer directly, and "Turn on location" was tested on the phone with location off and with the permission permanently denied. Not yet checked on the phone: address search, road ETA and calling a driver.
+
+## Phase 2 (waiting for approval)
+
+Built and covered by automated tests:
+
+- The emergency type is its own request field (`emergency`), shown to the operator and, after acceptance, to the driver.
+- The patient sees "Now on the center's screen" once an operator of the current center has the request on their board. It still says no ambulance is confirmed.
+- Straight-line distance, shown only while the ambulance position is live, and labelled as straight-line.
+- Separate messages for location switched off and for the location permission refused.
+- Clearer wording for the address and landmark note.
+
+## Free now, or needs funding
+
+| Works at ৳0 | Needs funding or free hosting later |
+|---|---|
+| Patient app, dispatch backend and partner portal on this PC | A public server, so phones outside this PC can reach the backend |
+| OpenStreetMap tiles for development | A tile service within its usage rules, once there are real users |
+| OSRM routing on this PC | OSRM on a server, for a road ETA in the field |
+| Map pin and landmark note | Address search |
+| Operator calls the driver by phone (manual notice) | SMS alerts to drivers and OTP for requests without an account |
+| 999 button and the dialer | |
+

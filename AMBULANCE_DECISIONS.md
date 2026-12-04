@@ -86,6 +86,29 @@ Known limits:
 - Browsers slow down timers in a tab that has been hidden for more than 5 minutes, so the alert and the 4-second refresh can be delayed by up to a minute. Keep the portal tab visible. A dependable alert on a hidden tab or a locked phone needs push or SMS (Phase 5).
 - Partner selection still uses straight-line distance. Road distance is used inside the partner, for choosing the vehicle.
 
+## Phase 5 (approved)
+
+Decisions made by the owner on 2026-12-04:
+
+| Topic | Decision |
+|---|---|
+| Driver alert | Free Web Push (VAPID keys made on our own server, encrypted in the database; library `pywebpush`). The message says only "New ambulance offer" and contains no patient details. The operator sees "push sent (delivery not confirmed)", "driver has no alerts turned on" or "push failed", always followed by "phone the driver". Paid SMS stays ready for when it is funded. |
+| Staying signed in | The portal remembers the sign-in on the device for up to 7 days (the existing session length). Sign-out, a password reset or deactivation ends it. Sign-out and a password reset also remove the phone's push registration. |
+| Accepting | Tapping the alert opens the offer in the portal. The page rings and vibrates until the driver taps, and the driver accepts or rejects there. The server confirms before anything shows as accepted. |
+| Requests without an account and OTP | Deferred until a verification service is funded. An account is still required, and the 999 button stays. |
+
+Built and tested:
+
+- Backend tests, plus real encryption and signing checked by decrypting a message.
+- In a headless browser.
+- On the Samsung A52 over USB on 2026-12-04: the test alert, then a real sandbox offer on the closed phone. The notification arrived, opened the offer, and the driver accepted. The audit log shows `push.sent` then `driver.accept`.
+
+Known limits:
+
+- Push needs HTTPS in production. Over USB it works because the portal is opened through `127.0.0.1`.
+- Push is not reliable on iPhone unless the portal is installed to the home screen.
+- Push delivery is not guaranteed by Google's or the phone's services. That is why the operator's phone call stays the fallback.
+
 ## Free now, or needs funding
 
 | Works at ৳0 | Needs funding or free hosting later |

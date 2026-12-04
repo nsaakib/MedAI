@@ -83,6 +83,15 @@ const TEXT = {
     notifyTitle:'Med.ai: নতুন জরুরি অনুরোধ', notifyBody:'পোর্টাল খুলে অনুরোধটি দেখুন।', titleAlert:n=>`(${n}) নতুন জরুরি অনুরোধ`,
     alertBanner:n=>`${n}টি নতুন জরুরি অনুরোধ! সতর্ক সংকেত থামাতে অনুরোধের তালিকায় একবার ক্লিক করুন।`,
     alertMuted:'সতর্ক শব্দ বন্ধ আছে।', alertHelp:'নতুন অনুরোধ এলে শব্দ বাজবে, ট্যাবের নাম জ্বলবে এবং (চালু থাকলে) ডেস্কটপ নোটিফিকেশন আসবে। নোটিফিকেশনে রোগীর কোনো তথ্য থাকে না।',
+    pushTitle:'এই ফোনে অফার অ্যালার্ট', pushEnable:'অ্যালার্ট চালু করুন', pushOn:'এই ফোনে অ্যালার্ট চালু', pushOff:'অ্যালার্ট বন্ধ করুন',
+    pushHelp:'চালু করলে নতুন অফার এলে ব্রাউজার বন্ধ বা ফোন লক থাকলেও নোটিফিকেশন আসবে। এতে রোগীর কোনো তথ্য থাকে না। ইন্টারনেট ও নোটিফিকেশন চালু রাখুন।',
+    pushTest:'পরীক্ষা অ্যালার্ট পাঠান', pushTestSent:(n,d)=>`${d}টি ডিভাইসের মধ্যে ${n}টিতে পাঠানো হয়েছে। কয়েক সেকেন্ডের মধ্যে নোটিফিকেশন আসা উচিত।`,
+    pushDenied:'এই ব্রাউজারে নোটিফিকেশন বন্ধ করা আছে। ব্রাউজারের সাইট সেটিংস থেকে চালু করুন।',
+    pushUnsupported:'এই ব্রাউজারে পুশ অ্যালার্ট কাজ করে না (HTTPS এবং Android-এ Chrome বা Samsung Internet দরকার)। অপারেটর আপনাকে ফোন করবেন।',
+    pushNoPermission:'নোটিফিকেশনের অনুমতি দেওয়া হয়নি।', pushLabel:'চালককে অ্যালার্ট',
+    pushSt:{queued:'পাঠানো হচ্ছে…',sending:'পাঠানো হচ্ছে…',sent:'চালকের ফোনে পুশ পাঠানো হয়েছে (পৌঁছানো নিশ্চিত নয়)',
+      no_device:'চালকের ফোনে অ্যালার্ট চালু নেই · চালককে ফোন করুন',failed:'পুশ পাঠানো যায়নি · চালককে ফোন করুন',closed:'বন্ধ'},
+    offerBanner:'নতুন অ্যাম্বুলেন্স অফার! নিচে গ্রহণ বা প্রত্যাখ্যান করুন।', offerTitle:'নতুন অ্যাম্বুলেন্স অফার',
     eq:{oxygen:'অক্সিজেন',stretcher:'স্ট্রেচার',monitor:'কার্ডিয়াক মনিটর',ventilator:'ভেন্টিলেটর',neonatal:'নবজাতক সরঞ্জাম'},
     cat:{basic:'বেসিক',advanced:'অ্যাডভান্সড (ICU)',neonatal:'নবজাতক'},
     em:{accident:'দুর্ঘটনা',unconscious:'অজ্ঞান',breathing:'শ্বাসকষ্ট',chest_pain:'বুকে ব্যথা',injury:'আঘাত',other:'অন্যান্য'},
@@ -170,6 +179,15 @@ const TEXT = {
     notifyTitle:'Med.ai: new emergency request', notifyBody:'Open the portal to see the request.', titleAlert:n=>`(${n}) New emergency request`,
     alertBanner:n=>`${n} new emergency request(s)! Click once in the request list to stop the alert.`,
     alertMuted:'Alert sound is muted.', alertHelp:'New requests play a sound, flash the tab title and (if enabled) show a desktop notification. Notifications contain no patient details.',
+    pushTitle:'Offer alerts on this phone', pushEnable:'Turn on alerts', pushOn:'Alerts on for this phone', pushOff:'Turn off alerts',
+    pushHelp:'When on, a new offer shows a notification even with the browser closed or the phone locked. It contains no patient details. Keep internet and notifications on.',
+    pushTest:'Send a test alert', pushTestSent:(n,d)=>`Sent to ${n} of ${d} device(s). A notification should appear within seconds.`,
+    pushDenied:'Notifications are blocked in this browser. Allow them in the site settings.',
+    pushUnsupported:'Push alerts do not work in this browser (needs HTTPS and Chrome or Samsung Internet on Android). The operator will phone you.',
+    pushNoPermission:'Notification permission was not given.', pushLabel:'Driver alert',
+    pushSt:{queued:'Sending…',sending:'Sending…',sent:'Push sent to the driver\'s phone (delivery not confirmed)',
+      no_device:'Driver has no alerts turned on · phone the driver',failed:'Push could not be sent · phone the driver',closed:'Closed'},
+    offerBanner:'New ambulance offer! Accept or reject below.', offerTitle:'New ambulance offer',
     eq:{oxygen:'Oxygen',stretcher:'Stretcher',monitor:'Cardiac monitor',ventilator:'Ventilator',neonatal:'Neonatal kit'},
     cat:{basic:'Basic',advanced:'Advanced (ICU)',neonatal:'Neonatal'},
     em:{accident:'Accident',unconscious:'Unconscious',breathing:'Breathing difficulty',chest_pain:'Chest pain',injury:'Injury',other:'Other'},
@@ -331,6 +349,10 @@ async function api(path, method = 'GET', body) {
   return data;
 }
 const current = () => permissions[Number(get('role').value)];
+// The sign-in is remembered on this device until sign-out or the 7-day session ends.
+// An operator's password reset or deactivation ends it on the server immediately.
+const SESSION_KEY = 'medai-portal-session';
+const remember = value => { try { value ? localStorage.setItem(SESSION_KEY, value) : localStorage.removeItem(SESSION_KEY); } catch (_) {} };
 const partnerBase = () => '/sos/partner/' + encodeURIComponent(current().org_id);
 
 /* ---------- Sign in, sign up, first password ---------- */
@@ -341,7 +363,7 @@ function showGate(form) {
 }
 function stopGPS() { if (gpsTimer !== null) clearInterval(gpsTimer); gpsTimer = null; gpsWatch = null; gpsMessage = t('locOff'); }
 function reset() {
-  generation++; stopGPS(); token = ''; permissions = []; last = ''; lastBoard = null; boardBase = null;
+  generation++; stopGPS(); token = ''; permissions = []; remember(''); last = ''; lastBoard = null; boardBase = null;
   selectedRequest = null; latestJobs = []; view = ''; accountName = '';
   get('dispatch-search').value = ''; get('active').replaceChildren();
   get('signup').reset(); get('password-form').reset();
@@ -364,6 +386,7 @@ get('login').onsubmit = async e => {
   try {
     const session = await api('/auth/login', 'POST', {email: loginId(f.get('email')), password: f.get('password')});
     token = session.token;
+    remember(token);
     await afterSignIn();
   } catch (err) { reset(); notice(err.message, true); }
   finally { form.reset(); button.disabled = false; }
@@ -387,7 +410,12 @@ get('password-form').onsubmit = async e => {
     if (err.status === 401) { reset(); notice(t('sessionExpired'), true); } else notice(err.message, true);
   } finally { button.disabled = false; }
 };
-get('logout').onclick = async () => { try { await api('/auth/logout', 'POST'); } catch (_) {} reset(); };
+get('logout').onclick = async () => {
+  // A signed-out phone should not receive offers.
+  if (current()?.role === 'driver') await removePush(driverBase()).catch(() => {});
+  try { await api('/auth/logout', 'POST'); } catch (_) {}
+  reset();
+};
 get('refresh').onclick = () => { closeMenu(); last = ''; if (isManagement()) render(); refresh(); };
 
 async function showRole() {
@@ -450,6 +478,7 @@ get('signup').onsubmit = async e => {
     if (!token) {
       const session = await api('/auth/register', 'POST', {email: f.get('email'), password: f.get('password'), name: f.get('name')});
       token = session.token;
+      remember(token);
     }
     accountName = f.get('name') || accountName;
     const result = await api('/sos/partner/enrollment', 'POST', {
@@ -508,7 +537,7 @@ function roleChanged() {
   generation++; last = ''; lastBoard = null; boardBase = null; selectedRequest = null; latestJobs = []; stopGPS();
   get('active').replaceChildren();
   const p = current();
-  get('bell').hidden = get('sound-btn').hidden = p.role !== 'operator';
+  get('bell').hidden = p.role !== 'operator';
   clearAlerts();
   view = p.role === 'operator' ? 'dashboard' : 'trips';
   buildNav();
@@ -699,6 +728,7 @@ function requestCard(r, base, board) {
     card.append(facts([
       [t('ambulance'), r.assignment.ambulance_id],
       [t('sms'), r.assignment.sms ? label(r.assignment.sms.state) : undefined],
+      [t('pushLabel'), r.status === 'awaiting_driver' && r.assignment.push ? TEXT[lang].pushSt[r.assignment.push] || r.assignment.push : undefined],
       [t('phoneFallback'), number ? phoneLink(number) : undefined],
     ]));
   }
@@ -936,7 +966,7 @@ function driverPanels(container, base, jobs) {
   const statusLine = el('p', gpsMessage, 'muted'); statusLine.id = 'gps-status';
   statusLine.setAttribute('role', 'status');
   card.append(el('p', t('locHelp'), 'muted'), toggle, statusLine);
-  container.append(card);
+  container.append(card, pushCard(base));
   if (view === 'location') return;
   const head = el('div', '', 'section-title'); head.append(el('h2', t('vTrips')));
   container.append(head);
@@ -979,6 +1009,60 @@ function driverPanels(container, base, jobs) {
     if (acts.childNodes.length) p.append(acts);
     container.append(p);
   }
+}
+
+/* ---------- Driver offer alerts by Web Push (free) ---------- */
+const driverBase = () => '/sos/driver/' + encodeURIComponent(current().org_id);
+const pushSupported = () => window.isSecureContext && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+function keyBytes(text) {
+  const raw = atob(text.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - text.length % 4) % 4));
+  return Uint8Array.from(raw, c => c.charCodeAt(0));
+}
+async function pushRegistration() {
+  await navigator.serviceWorker.register('/sos/portal-sw.js', {scope: '/sos/'});
+  return navigator.serviceWorker.ready;
+}
+async function enablePush(base) {
+  if (await Notification.requestPermission() !== 'granted') throw new Error(t('pushNoPermission'));
+  const reg = await pushRegistration();
+  const {public_key} = await api('/sos/push/key');
+  let sub = await reg.pushManager.getSubscription();
+  if (!sub) sub = await reg.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: keyBytes(public_key)});
+  await api(base + '/push', 'POST', sub.toJSON());
+}
+async function removePush(base) {
+  if (!pushSupported()) return;
+  const reg = await navigator.serviceWorker.getRegistration('/sos/');
+  const sub = await reg?.pushManager.getSubscription();
+  if (!sub) return;
+  await api(base + '/push/remove', 'POST', {endpoint: sub.endpoint}).catch(() => {});
+  await sub.unsubscribe();
+}
+function pushCard(base) {
+  const card = panel(t('pushTitle'), '🔔');
+  const state = el('div', '', 'row');
+  state.append(el('p', t('loading'), 'muted'));
+  card.append(el('p', t('pushHelp'), 'muted'), state);
+  const id = generation;
+  (async () => {
+    if (!pushSupported()) return [el('p', t('pushUnsupported'), 'banner error')];
+    if (Notification.permission === 'denied') return [el('p', t('pushDenied'), 'banner error')];
+    const reg = await navigator.serviceWorker.getRegistration('/sos/');
+    const sub = await reg?.pushManager.getSubscription();
+    if (sub && Notification.permission === 'granted') {
+      // Re-register quietly in case the server no longer knows this phone.
+      if (!(await api(base + '/push')).devices) await api(base + '/push', 'POST', sub.toJSON());
+      return [chip('✓ ' + t('pushOn'), 'green'),
+        action(t('pushTest'), async () => {
+          const result = await api(base + '/push/test', 'POST');
+          notice(t('pushTestSent', result.sent, result.devices));
+        }, 'soft-btn', false),
+        action(t('pushOff'), async () => { await removePush(base); last = ''; render(); }, 'ghost-btn', false)];
+    }
+    return [action(t('pushEnable'), async () => { await enablePush(base); last = ''; render(); }, 'primary-btn', false)];
+  })().then(nodes => { if (id === generation) state.replaceChildren(...nodes); },
+    e => { if (id === generation) state.replaceChildren(el('p', e.message, 'banner error')); });
+  return card;
 }
 
 /* ---------- Management: ambulances, drivers, organization ---------- */
@@ -1216,11 +1300,12 @@ function beep() {
     osc.start(start + at); osc.stop(start + at + .26);
   });
 }
-const pendingAlerts = () => (current()?.role === 'operator' && token) ? alertKeys.filter(k => !acked.has(k)).length : 0;
+const pendingAlerts = () => token && current() ? alertKeys.filter(k => !acked.has(k)).length : 0;
+const isDriver = () => current()?.role === 'driver';
 function updateAlertUi() {
   const n = pendingAlerts(), banner = get('alert-banner');
   banner.hidden = !n;
-  if (n) banner.textContent = t('alertBanner', n) + (muted ? ' ' + t('alertMuted') : '');
+  if (n) banner.textContent = (isDriver() ? t('offerBanner') : t('alertBanner', n)) + (muted ? ' ' + t('alertMuted') : '');
   const s = get('sound-btn');
   s.textContent = muted ? '🔇' : '🔊';
   s.setAttribute('aria-pressed', String(muted));
@@ -1229,16 +1314,15 @@ function updateAlertUi() {
   if (!n && document.title !== baseTitle) document.title = baseTitle;
 }
 function acknowledge() {
-  if (get('app').hidden || document.visibilityState !== 'visible' || !['dashboard', 'requests'].includes(view)) return;
+  if (get('app').hidden || document.visibilityState !== 'visible' || !['dashboard', 'requests', 'trips'].includes(view)) return;
   alertKeys.forEach(k => acked.add(k));
   updateAlertUi();
 }
-function trackAlerts(board) {
-  // A request that returns to the queue (new deadline) alerts again.
-  alertKeys = board.requests.filter(r => r.status === 'queued').map(r => r.id + '@' + r.deadline);
+function trackAlerts(keys, desktop) {
+  alertKeys = keys;
   const fresh = alertKeys.filter(k => !announced.has(k));
   fresh.forEach(k => announced.add(k));
-  if (fresh.length && 'Notification' in window && Notification.permission === 'granted' && (document.hidden || !document.hasFocus())) {
+  if (desktop && fresh.length && 'Notification' in window && Notification.permission === 'granted' && (document.hidden || !document.hasFocus())) {
     try {
       const note = new Notification(t('notifyTitle'), {body: t('notifyBody'), tag: 'medai-sos', renotify: true, requireInteraction: true});
       note.onclick = () => { window.focus(); go('requests'); note.close(); };
@@ -1258,8 +1342,11 @@ setInterval(() => {
   const n = pendingAlerts();
   if (!n) return;
   alertTick++;
-  document.title = alertTick % 2 ? '🚨 ' + t('titleAlert', n) : baseTitle;
-  if (!muted && alertTick % 2) beep();
+  document.title = alertTick % 2 ? '🚨 ' + (isDriver() ? t('offerTitle') : t('titleAlert', n)) : baseTitle;
+  if (!muted && alertTick % 2) {
+    beep();
+    if (isDriver() && navigator.vibrate) navigator.vibrate([400, 150, 400]);
+  }
 }, 1500);
 
 /* ---------- Polling ---------- */
@@ -1285,7 +1372,8 @@ async function refresh() {
       const {server_time, ...board} = payload;
       if (Number.isFinite(server_time)) clockOffset = server_time - Date.now() / 1000;
       if (!board.enabled) notice(t('intakeOff') + '. ' + t('intakeOffHelp'), true);
-      trackAlerts(board);
+      // A request that returns to the queue (new deadline) alerts again.
+      trackAlerts(board.requests.filter(r => r.status === 'queued').map(r => r.id + '@' + r.deadline), true);
       setBell(board.requests.filter(r => r.status === 'queued').length);
       const serialized = JSON.stringify(board);
       if (serialized === last) return;
@@ -1293,6 +1381,7 @@ async function refresh() {
       lastBoard = board;
       if (isBoardView()) redrawBoard();
     } else {
+      trackAlerts(payload.filter(j => j.status === 'awaiting_driver').map(j => j.assignment?.id || j.id), false);
       const serialized = JSON.stringify(payload) + String(gpsWatch !== null);
       if (serialized === last) return;
       last = serialized;
@@ -1332,4 +1421,18 @@ api('/sos/config').then(config => {
     get('signup-help').textContent = t('signupSandbox');
     if (!token) notice(t('sandboxGate'));
   }
-}).catch(e => notice(t('settingsFailed') + e.message, true));
+}).catch(e => notice(t('settingsFailed') + e.message, true)).finally(resumeSession);
+async function resumeSession() {
+  let saved = '';
+  try { saved = localStorage.getItem(SESSION_KEY) || ''; } catch (_) {}
+  if (!saved || token) return;
+  token = saved;
+  try { await afterSignIn(); }
+  catch (e) {
+    if (e.status === 401) { reset(); notice(t('sessionExpired'), true); }
+    else { token = ''; showGate('login'); notice(e.message, true); }
+  }
+}
+window.addEventListener('hashchange', () => {
+  if (token && current()?.role === 'driver') { last = ''; go('trips'); refresh(); }
+});

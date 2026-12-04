@@ -60,6 +60,12 @@ CREATE TABLE IF NOT EXISTS sos_outbox(
  id TEXT PRIMARY KEY REFERENCES sos_assignments(id), state TEXT NOT NULL,
  tries INTEGER NOT NULL, ready INTEGER NOT NULL, lease TEXT, payload BLOB NOT NULL);
 CREATE TABLE IF NOT EXISTS sos_vehicle_signal(vehicle_id TEXT PRIMARY KEY, at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS sos_push_vapid(id INTEGER PRIMARY KEY CHECK(id=1), payload BLOB NOT NULL);
+CREATE TABLE IF NOT EXISTS sos_push_subs(
+ id TEXT PRIMARY KEY, user_id TEXT NOT NULL, org_id TEXT NOT NULL, payload BLOB NOT NULL, created INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS sos_push_user ON sos_push_subs(user_id,org_id);
+CREATE TABLE IF NOT EXISTS sos_push_jobs(
+ id TEXT PRIMARY KEY REFERENCES sos_assignments(id), state TEXT NOT NULL, tries INTEGER NOT NULL, ready INTEGER NOT NULL);
 CREATE TRIGGER IF NOT EXISTS sos_signal_on_insert AFTER INSERT ON sos_vehicles
  BEGIN INSERT OR REPLACE INTO sos_vehicle_signal VALUES(NEW.id, CAST(strftime('%s','now') AS INTEGER)); END;
 CREATE TRIGGER IF NOT EXISTS sos_signal_on_available AFTER UPDATE OF status ON sos_vehicles
@@ -510,6 +516,8 @@ def register_sos(app, store, auth):
             if mode=='operator':
                 sms=db.execute('SELECT state,tries FROM sos_outbox WHERE id=?',(a['id'],)).fetchone()
                 result['assignment']['sms']=dict(sms) if sms else None
+                push=db.execute('SELECT state FROM sos_push_jobs WHERE id=?',(a['id'],)).fetchone()
+                result['assignment']['push']=push['state'] if push else None
         if mode=='operator':
             result['history']=[dict(row) for row in db.execute(
                 "SELECT action,created FROM sos_events WHERE target=? AND action!='driver.location' ORDER BY id DESC LIMIT 12",
@@ -529,6 +537,11 @@ def register_sos(app, store, auth):
     @app.get('/sos/portal.js',include_in_schema=False)
     def javascript():
         return FileResponse(WEB/'portal.js', media_type='text/javascript')
+
+    @app.get('/sos/portal-sw.js',include_in_schema=False)
+    def service_worker():
+        # Served from /sos/ so its scope covers only the partner portal.
+        return FileResponse(WEB/'portal-sw.js', media_type='text/javascript', headers={'Cache-Control':'no-cache'})
 
     @app.get('/sos/portal.css',include_in_schema=False)
     def css():
@@ -834,6 +847,8 @@ def register_sos(app, store, auth):
             phone=store.decrypt(driver['payload'])['phone']
             gateway_ready=not sandbox and bool(os.getenv('MEDAI_SOS_SMS_URL') and os.getenv('MEDAI_SOS_SMS_TOKEN'))
             db.execute('INSERT INTO sos_outbox VALUES(?,?,?,?,?,?)',(attempt,'queued' if gateway_ready else 'manual',0,now(),None,store.encrypt({'to':phone})))
+            # Free Web Push to the driver's phone; the background worker sends it.
+            db.execute('INSERT INTO sos_push_jobs VALUES(?,?,?,?)',(attempt,'queued',0,now()))
             event(db,user['id'],key,'vehicle_reserved')
             if upgraded:
                 event(db,user['id'],key,'operator_approved_category_upgrade')
@@ -999,3 +1014,6 @@ def register_sos(app, store, auth):
             if save_fix(db,a['vehicle_id'],body,6):
                 event(db,user['id'],a['request_id'],'driver.location')
             return Response(status_code=204)
+
+    from .sos_push import register_push
+    register_push(app, store, auth, member)

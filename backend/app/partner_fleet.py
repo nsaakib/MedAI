@@ -218,6 +218,7 @@ def register_partner_fleet(app, store, auth):
                 fail(409, 'Reactivate the driver first.')
             db.execute('UPDATE users SET password=? WHERE id=?', (encoded, driver_id))
             db.execute('DELETE FROM sessions WHERE user_id=?', (driver_id,))
+            db.execute('DELETE FROM sos_push_subs WHERE user_id=?', (driver_id,))
             db.execute('INSERT OR REPLACE INTO sos_must_change VALUES(?,?)', (driver_id, now()))
             event(db, user['id'], driver_id, 'driver.password_reset')
             phone = store.decrypt(row['payload']).get('phone')
@@ -234,6 +235,7 @@ def register_partner_fleet(app, store, auth):
                     fail(409, 'This driver has an active trip. Finish or reassign it first.')
                 db.execute("UPDATE sos_vehicles SET status='offline' WHERE org_id=? AND driver_id=?", (org, driver_id))
                 db.execute('DELETE FROM sessions WHERE user_id=?', (driver_id,))
+                db.execute('DELETE FROM sos_push_subs WHERE user_id=?', (driver_id,))
             db.execute("UPDATE sos_members SET verified=?,last_seen=0 WHERE org_id=? AND user_id=? AND role='driver'",
                        (int(active), org, driver_id))
             event(db, user['id'], driver_id, 'driver.' + ('reactivated' if active else 'deactivated'))

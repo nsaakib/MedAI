@@ -9,6 +9,7 @@ import httpx
 
 from .core import now, uid
 from .sos_dispatch import enabled, event, expire, init
+from .sos_push import push_once
 
 
 def run_once(store, send=None, *, sandbox=False):
@@ -68,6 +69,12 @@ async def serve(store, *, sandbox=False):
             await asyncio.to_thread(run_once, store, sandbox=sandbox)
         except Exception:
             logging.getLogger(__name__).error('SOS worker iteration failed')
+        try:
+            # Free Web Push alerts run in the sandbox and live alike.
+            while await asyncio.to_thread(push_once, store):
+                pass
+        except Exception:
+            logging.getLogger(__name__).error('SOS worker iteration failed')
         await asyncio.sleep(2)
 
 
@@ -77,4 +84,6 @@ if __name__=='__main__':
     init(store)
     while True:
         run_once(store)
+        while push_once(store):
+            pass
         time.sleep(2)

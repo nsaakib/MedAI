@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .map_policy import map_config
 from .core import now, uid
-from .sos_route import pickup_durations, provider_base, road_to_pickup, routing_base, search_pickup
+from .sos_route import pickup_table, provider_base, road_to_pickup, routing_base, search_pickup
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS sos_must_change(
@@ -59,6 +59,12 @@ CREATE INDEX IF NOT EXISTS sos_event_target ON sos_events(target,id);
 CREATE TABLE IF NOT EXISTS sos_outbox(
  id TEXT PRIMARY KEY REFERENCES sos_assignments(id), state TEXT NOT NULL,
  tries INTEGER NOT NULL, ready INTEGER NOT NULL, lease TEXT, payload BLOB NOT NULL);
+CREATE TABLE IF NOT EXISTS sos_vehicle_signal(vehicle_id TEXT PRIMARY KEY, at INTEGER NOT NULL);
+CREATE TRIGGER IF NOT EXISTS sos_signal_on_insert AFTER INSERT ON sos_vehicles
+ BEGIN INSERT OR REPLACE INTO sos_vehicle_signal VALUES(NEW.id, CAST(strftime('%s','now') AS INTEGER)); END;
+CREATE TRIGGER IF NOT EXISTS sos_signal_on_available AFTER UPDATE OF status ON sos_vehicles
+ WHEN NEW.status='available' AND OLD.status<>'available'
+ BEGIN INSERT OR REPLACE INTO sos_vehicle_signal VALUES(NEW.id, CAST(strftime('%s','now') AS INTEGER)); END;
 """
 ACTIVE = "('queued','awaiting_driver','dispatched','en_route','arrived','onboard','cancel_requested')"
 WEB = Path(__file__).with_name('sos_web')
@@ -118,6 +124,8 @@ class Intake(ServiceSearch):
 
 class Assign(Strict):
     vehicle_id: str | None = Field(default=None,min_length=1,max_length=80)
+    # A higher category than requested is only reserved when the operator confirms it.
+    upgrade: bool = False
 
 
 class Action(Strict):
@@ -149,6 +157,26 @@ def operator_wait():
     return config_int('MEDAI_SOS_OPERATOR_TIMEOUT',90,30,180)
 
 
+def signal_timeout():
+    # An "available" ambulance whose driver sent nothing for this long is taken offline.
+    return config_int('MEDAI_SOS_SIGNAL_TIMEOUT',600,120,3600)
+
+
+def touch_signal(db, vehicle_id):
+    db.execute('INSERT OR REPLACE INTO sos_vehicle_signal VALUES(?,?)',(vehicle_id,now()))
+
+
+def stale_vehicles_offline(db):
+    """Never keep showing an unmanned ambulance as available. Runs inside a write transaction."""
+    t=now()
+    # Vehicles from before this rule start their grace period now.
+    db.execute('INSERT OR IGNORE INTO sos_vehicle_signal SELECT id,? FROM sos_vehicles',(t,))
+    for row in db.execute("""SELECT v.id FROM sos_vehicles v JOIN sos_vehicle_signal s ON s.vehicle_id=v.id
+            WHERE v.status='available' AND s.at<=?""",(t-signal_timeout(),)).fetchall():
+        db.execute("UPDATE sos_vehicles SET status='offline' WHERE id=? AND status='available'",(row['id'],))
+        event(db,'system',row['id'],'fleet.auto_offline_no_signal')
+
+
 def secure_origin():
     try:
         base = urlsplit(os.getenv('MEDAI_SOS_PUBLIC_BASE_URL',''))
@@ -175,6 +203,7 @@ def distance(a,b):
 
 
 def expire(db, store, allow_new_partner=False):
+    stale_vehicles_offline(db)
     t=now()
     for r in db.execute("SELECT * FROM sos_requests WHERE status IN ('queued','awaiting_driver') AND deadline <= ?",(t,)).fetchall():
         key=r['id']
@@ -207,20 +236,28 @@ def org_info(store, row):
 
 def fleet_rows(db, store, org_id, patient=None):
     rows=db.execute("""
-        SELECT v.*,m.payload AS driver_payload,g.recorded,g.payload AS gps
+        SELECT v.*,m.payload AS driver_payload,g.recorded,g.payload AS gps,s.at AS signal,
+          (SELECT action FROM sos_events e WHERE e.target=v.id AND e.action LIKE 'fleet.%' ORDER BY e.id DESC LIMIT 1) AS fleet_event
         FROM sos_vehicles v JOIN sos_members m ON m.org_id=v.org_id AND m.user_id=v.driver_id AND m.role='driver'
         LEFT JOIN sos_gps g ON g.vehicle_id=v.id
+        LEFT JOIN sos_vehicle_signal s ON s.vehicle_id=v.id
         WHERE v.org_id=? AND m.verified=1
       """,(org_id,)).fetchall()
     result=[]
     for row in rows:
+        status=row['status']
+        # Read paths apply the no-signal rule too, before expire() records it.
+        stale=status=='available' and row['signal'] is not None and now()-row['signal']>=signal_timeout()
+        if stale: status='offline'
         obj=store.decrypt(row['payload'])
         fresh=row['recorded'] is not None and now()-row['recorded']<=120
         gps=store.decrypt(row['gps']) if fresh else None
         distance_km=distance(patient,gps) if patient and gps else None
-        result.append({'id':row['id'],'status':row['status'],'driver_id':row['driver_id'],
+        result.append({'id':row['id'],'status':status,'driver_id':row['driver_id'],
                        'driver':store.decrypt(row['driver_payload']), **obj,
                        'location':gps, 'location_recorded':row['recorded'], 'distance_km':distance_km,
+                       'last_signal':row['signal'],
+                       'auto_offline':stale or (status=='offline' and row['fleet_event']=='fleet.auto_offline_no_signal'),
                        'eta_min':None})
     return result
 
@@ -240,6 +277,16 @@ def ranked(fleet, equipment, category=None):
                                       (v['distance_km'] or 0) +
                                       ((v.get('location') or {}).get('accuracy') or 0)/1000,
                                       len(set(v.get('equipment',[]))-want),v['id']))
+
+
+# A request may be served by a higher category only with the operator's confirmation,
+# because it can cost the patient more. Neonatal and Advanced requests stay exact.
+UPGRADES = {'basic': 'advanced'}
+
+
+def upgrade_pool(fleet, equipment, category):
+    higher=UPGRADES.get(category)
+    return ranked(fleet,equipment,higher) if higher else []
 
 
 def nearby(db, store, point, equipment, category=None):
@@ -263,6 +310,7 @@ def nearby(db, store, point, equipment, category=None):
         backlog = [store.decrypt(item['payload']) for item in queued]
         remaining = spare_vehicles(fleet,backlog,pool)
         result.append({**o,'distance_km':km,'reported_available':len(pool),
+                       'upgrade_available':len(upgrade_pool(fleet,equipment,category)),
                        'dispatch_slots':len(remaining),'queued_count':len(queued),
                        'fresh_dispatch_distance_km':remaining[0]['distance_km'] if remaining else None,
                        'compatible_fleet':sum(suitable(v,equipment,category) for v in fleet),
@@ -333,6 +381,11 @@ def coverage(db, store, payload, *, exclude=(), capacity=True):
             return (int(km / 5), p['queued_count'] / p['reported_available'],
                     -p['dispatch_slots'], km, p['id'])
         return min(usable, key=key)['id'], None
+    upgradable = [p for p in candidates if p['upgrade_available']]
+    if upgradable:
+        # Only a higher category is free: send it to the nearest such partner, whose
+        # operator must confirm the upgrade (and the fare) with the patient.
+        return min(upgradable, key=lambda p: (p['distance_km'], p['id']))['id'], None
     if not candidates:
         return None, 'partners_exhausted' if exclude else 'no_staffed_partner'
     if not any(p['compatible_fleet'] for p in candidates):
@@ -643,16 +696,57 @@ def register_sos(app, store, auth):
                     need=result[-1]['patient']
                     fleet=fleet_rows(db,store,org,need)
                     items=ranked(fleet,need['equipment'],need.get('category'))
+                    higher=upgrade_pool(fleet,need['equipment'],need.get('category'))
                     if need.get('allow_reroute'):
                         backlog=[store.decrypt(x['payload']) for x in rows if x['id']!=r['id'] and x['status']=='queued']
                         items=spare_vehicles(fleet,backlog,items) or items
-                    result[-1]['recommended']=items[:5]
+                        higher=spare_vehicles(fleet,backlog,higher)
+                    result[-1]['recommended']=items[:8]
+                    result[-1]['upgrades']=higher[:8]
                 else:
                     result[-1]['recommended']=[]
+                    result[-1]['upgrades']=[]
             event(db,user['id'],org,'board.view') if rows and not db.execute(
                 "SELECT 1 FROM sos_events WHERE target=? AND actor=? AND action='board.view' AND created>?",
                 (org,user['id'],now()-60)).fetchone() else None
-            return {'requests':result,'fleet':fleet_rows(db,store,org),'enabled':intake_enabled(),'server_time':now()}
+            payload={'requests':result,'fleet':fleet_rows(db,store,org),'enabled':intake_enabled(),'server_time':now()}
+        # A routing call never holds SQLite's write lock.
+        base=routing_base(sandbox)
+        for item in result:
+            for name in ('recommended','upgrades'):
+                item[name]=road_rank(base,item['patient'],item[name])[:5] if item[name] else []
+        return payload
+
+    road_cache=OrderedDict()
+    road_lock=Lock()
+
+    def road_metrics(base, pickup, vehicles):
+        """Road distance per located vehicle, cached until the vehicle sends a new fix."""
+        spot=(round(pickup['lat'],5),round(pickup['lng'],5))
+        located=[v for v in vehicles if v.get('location') and (v['location'].get('accuracy') or 0)<=150][:8]
+        found,missing={},[]
+        with road_lock:
+            for v in located:
+                key=(spot,v['id'],v['location_recorded'])
+                if key in road_cache: found[v['id'],v['location_recorded']]=road_cache[key]
+                else: missing.append(v)
+        if base and missing:
+            fresh=pickup_table(base,missing,pickup)
+            with road_lock:
+                for (vid,recorded),value in fresh.items():
+                    road_cache[spot,vid,recorded]=value
+                    while len(road_cache)>512: road_cache.popitem(last=False)
+            found.update(fresh)
+        return found
+
+    def road_rank(base, pickup, vehicles):
+        """Order by road distance where known; others keep their straight-line order after them."""
+        if not base: return vehicles
+        known=road_metrics(base,pickup,vehicles)
+        for v in vehicles:
+            metres=known.get((v['id'],v['location_recorded']),(None,))[0]
+            v['road_km']=round(metres/1000,1) if metres is not None else None
+        return sorted(vehicles,key=lambda v:(v['road_km'] is None, v['road_km'] or 0))
 
     @app.post('/api/sos/operator/{org}/fleet/{vid}')
     def availability_set(org:str,vid:str,body:Availability,user=Depends(auth)):
@@ -673,7 +767,7 @@ def register_sos(app, store, auth):
     @app.post('/api/sos/operator/{org}/requests/{key}/assign')
     def assign(org:str,key:str,body:Assign,user=Depends(auth)):
         live()
-        times={}
+        roads={}
         base=routing_base(sandbox)
         if base and body.vehicle_id is None:
             with store.db() as db:
@@ -683,13 +777,11 @@ def register_sos(app, store, auth):
                 pickup=store.decrypt(waiting['payload']) if waiting else None
                 if pickup:
                     fleet=ranked(fleet_rows(db,store,org,pickup),pickup['equipment'],pickup.get('category'))
-                    located=[v for v in fleet if v['location'] and
-                             (v['location'].get('accuracy') or 0)<=150][:8]
                 else:
-                    located=[]
+                    fleet=[]
             # A provider request never holds SQLite's assignment write lock.
-            if len(located)>1:
-                times=pickup_durations(base,located,pickup)
+            if len([v for v in fleet if v['location']])>1:
+                roads=road_metrics(base,pickup,fleet)
         with store.db() as db:
             db.execute('BEGIN IMMEDIATE')
             member(db,user['id'],org,'operator')
@@ -709,15 +801,25 @@ def register_sos(app, store, auth):
             choices=spare or fitting
             if body.vehicle_id is None:
                 if not choices: fail(409,'No matching ambulance is available')
-                known=[v for v in choices if (v['id'],v['location_recorded']) in times]
-                selected=(min(known,key=lambda v:times[v['id'],v['location_recorded']])
-                          if len(known)>1 and choices[0] in known else choices[0])
+                known=[v for v in choices if (v['id'],v['location_recorded']) in roads]
+                by_road=len(known)>1 and choices[0] in known
+                selected=(min(known,key=lambda v:roads[v['id'],v['location_recorded']][0]) if by_road else choices[0])
                 vehicle_id=selected['id']
+                upgraded=False
             else:
                 vehicle_id=body.vehicle_id
-                if not any(v['id']==vehicle_id for v in fitting):
-                    fail(409,'Ambulance is unavailable or does not meet the requested equipment or category')
-                if spare and not any(v['id']==vehicle_id for v in spare):
+                upgraded=not any(v['id']==vehicle_id for v in fitting)
+                if upgraded:
+                    higher=upgrade_pool(fleet,need['equipment'],need.get('category'))
+                    if not body.upgrade or not any(v['id']==vehicle_id for v in higher):
+                        fail(409,'Ambulance is unavailable or does not meet the requested equipment or category')
+                    if need.get('allow_reroute'):
+                        backlog=[store.decrypt(item['payload']) for item in db.execute(
+                            "SELECT payload FROM sos_requests WHERE org_id=? AND id<>? AND status='queued' AND deadline>? ORDER BY created,rowid",
+                            (org,key,now()))]
+                        if not any(v['id']==vehicle_id for v in spare_vehicles(fleet,backlog,higher)):
+                            fail(409,'Choose another vehicle; this one is needed for a different waiting request.')
+                elif spare and not any(v['id']==vehicle_id for v in spare):
                     fail(409,'Choose another matching vehicle; this one is needed for a different waiting request.')
             v=db.execute('SELECT * FROM sos_vehicles WHERE id=?',(vehicle_id,)).fetchone()
             if db.execute('SELECT 1 FROM sos_assignments WHERE vehicle_id=? AND active=1',(vehicle_id,)).fetchone():
@@ -733,10 +835,10 @@ def register_sos(app, store, auth):
             gateway_ready=not sandbox and bool(os.getenv('MEDAI_SOS_SMS_URL') and os.getenv('MEDAI_SOS_SMS_TOKEN'))
             db.execute('INSERT INTO sos_outbox VALUES(?,?,?,?,?,?)',(attempt,'queued' if gateway_ready else 'manual',0,now(),None,store.encrypt({'to':phone})))
             event(db,user['id'],key,'vehicle_reserved')
-            if body.vehicle_id is None:
-                event(db,user['id'],key,
-                      'operator_approved_road_time' if len(known)>1 and choices[0] in known
-                      else 'operator_approved_ranked_vehicle')
+            if upgraded:
+                event(db,user['id'],key,'operator_approved_category_upgrade')
+            elif body.vehicle_id is None:
+                event(db,user['id'],key,'operator_approved_road_distance' if by_road else 'operator_approved_ranked_vehicle')
             return detail(db,db.execute('SELECT * FROM sos_requests WHERE id=?',(key,)).fetchone(),'operator')
 
     @app.post('/api/sos/operator/{org}/requests/{key}/decline')
@@ -875,7 +977,8 @@ def register_sos(app, store, auth):
             member(db,user['id'],org,'driver')
             v=db.execute("SELECT id FROM sos_vehicles WHERE driver_id=? AND org_id=? AND status='available'",
                          (user['id'],org)).fetchone()
-            if not v: fail(409,'No available vehicle attached to this account')
+            if not v: fail(409,'Your ambulance is not marked available. Ask your operator to mark it available.')
+            touch_signal(db,v['id'])
             if save_fix(db,v['id'],body,15):
                 event(db,user['id'],v['id'],'driver.availability_location')
             return Response(status_code=204)
@@ -892,6 +995,7 @@ def register_sos(app, store, auth):
                     (a['request_id'],user['id'])).fetchone()
                 if body.observed_at < (accepted['created'] if accepted else a['created']):
                     fail(422,'Request a fresh GPS fix after accepting the offer')
+            touch_signal(db,a['vehicle_id'])
             if save_fix(db,a['vehicle_id'],body,6):
                 event(db,user['id'],a['request_id'],'driver.location')
             return Response(status_code=204)

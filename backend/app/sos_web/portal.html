@@ -75,6 +75,7 @@
           <button type="button" data-theme-set="system" aria-label="System">◐</button>
           <button type="button" data-theme-set="dark" aria-label="Dark">☾</button>
         </div>
+        <button type="button" class="icon-btn sound" id="sound-btn" aria-pressed="false">🔊</button>
         <button type="button" class="icon-btn bell" id="bell" aria-label="Waiting requests"><span aria-hidden="true">🔔</span><b id="bell-count" hidden>0</b></button>
         <div class="avatar-wrap">
           <button type="button" class="avatar" id="avatar" aria-haspopup="menu" aria-expanded="false">?</button>
@@ -87,6 +88,7 @@
       </div>
     </header>
     <main id="main" tabindex="-1">
+      <p class="banner alert" id="alert-banner" role="alert" hidden></p>
       <p class="banner" id="app-notice" role="status" aria-live="polite"></p>
       <div id="active"></div>
     </main>

@@ -212,7 +212,15 @@ def test_screenshot_and_full_advanced_trip(tmp_path):
     assert c.post(f'/api/sos/partner/{p[5]}/test-fleet',headers=other,
                   json={'vehicle_id':p[4],'category':'advanced'}).status_code==404
     assert configure(c,p,'advanced').status_code==200
-    assert request(c,pat,'screen_reproduction_02',equipment=('ventilator',))['status']=='no_coverage'  # Basic is still strict.
+    # A Basic request may only get the Advanced vehicle as an upgrade the operator confirms.
+    upgrade=request(c,pat,'screen_reproduction_02',equipment=('ventilator',))
+    assert upgrade['status']=='queued'
+    row=next(x for x in c.post(p[2]+'/board',headers=p[0]).json()['requests'] if x['id']==upgrade['id'])
+    assert row['recommended']==[] and [v['id'] for v in row['upgrades']]==[p[4]]
+    assign=p[2]+'/requests/'+upgrade['id']+'/assign'
+    assert c.post(assign,headers=p[0],json={}).status_code==409
+    assert c.post(assign,headers=p[0],json={'vehicle_id':p[4]}).status_code==409
+    assert c.post('/api/sos/requests/'+upgrade['id']+'/cancel',headers=pat).json()['status']=='cancelled'
     new=request(c,pat,'screen_reproduction_03',category='advanced',equipment=('oxygen','stretcher','ventilator'))
     assert new['status']=='queued' and new['org']['id']==p[5]
     assert configure(c,p,'basic').status_code==409

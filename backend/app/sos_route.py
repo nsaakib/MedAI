@@ -61,19 +61,27 @@ def road_to_pickup(base, location, pickup):
     return {'points': []}
 
 
-def pickup_durations(base, vehicles, pickup):
+def pickup_table(base, vehicles, pickup):
+    """Road distance (m) and free-flow time (s) from each located vehicle to the pickup.
+
+    Free-flow times underestimate Dhaka traffic, so callers rank by distance and
+    never show the time to people as an ETA."""
     points = [vehicle['location'] for vehicle in vehicles] + [pickup]
     coordinates = ';'.join(f"{p['lng']:.6f},{p['lat']:.6f}" for p in points)
     try:
         response = httpx.get(f'{base}/table/v1/driving/{coordinates}',
                              params={'sources':';'.join(map(str,range(len(vehicles)))),
-                                     'destinations':str(len(vehicles)),'annotations':'duration'},
+                                     'destinations':str(len(vehicles)),'annotations':'distance,duration'},
                              timeout=2,follow_redirects=False)
         response.raise_for_status()
-        durations=response.json()['durations']
-        if len(durations)!=len(vehicles): return {}
-        return {(vehicle['id'],vehicle['location_recorded']):row[0]
-                for vehicle,row in zip(vehicles,durations)
-                if row[0] is not None and math.isfinite(row[0]) and row[0]>=0}
+        data=response.json()
+        distances,durations=data['distances'],data['durations']
+        if len(distances)!=len(vehicles) or len(durations)!=len(vehicles): return {}
+        result={}
+        for vehicle,metres,seconds in zip(vehicles,distances,durations):
+            metres,seconds=metres[0],seconds[0]
+            if all(isinstance(x,(int,float)) and math.isfinite(x) and x>=0 for x in (metres,seconds)):
+                result[vehicle['id'],vehicle['location_recorded']]=(metres,seconds)
+        return result
     except (httpx.HTTPError,ValueError,KeyError,IndexError,TypeError):
         return {}

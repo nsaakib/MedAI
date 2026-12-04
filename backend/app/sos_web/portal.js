@@ -61,7 +61,7 @@ const TEXT = {
     cancelPending:'অন্য অ্যাসাইনমেন্ট নেওয়ার আগে অপারেটরের সাথে কথা বলে বাতিল নিশ্চিত করুন।',
     addAmbulance:'অ্যাম্বুলেন্স যোগ করুন', editAmbulance:'অ্যাম্বুলেন্স সম্পাদনা', registration:'রেজিস্ট্রেশন নম্বর',
     driver:'চালক', notes:'নোট (ঐচ্ছিক)', save:'সংরক্ষণ', chooseDriver:'চালক বাছুন', noFreeDriver:'গাড়িবিহীন সক্রিয় চালক নেই। আগে চালক যোগ করুন।',
-    vehicleHelp:'নতুন গাড়ি অফলাইন থাকে। চালক অবস্থান শেয়ার করলে "প্রস্তুত" করুন।', edit:'সম্পাদনা', status:'অবস্থা',
+    vehicleHelp:'নতুন গাড়ি অফলাইন থাকে। "প্রস্তুত" করার পর চালককে অবস্থান শেয়ার চালু রাখতে হবে; ১০ মিনিট কোনো সংকেত না এলে গাড়িটি নিজে থেকে অফলাইন হয়ে যায়।', edit:'সম্পাদনা', status:'অবস্থা',
     gps:'GPS', noFix:'সাম্প্রতিক ফিক্স নেই', availability:'প্রাপ্যতা', update:'হালনাগাদ', noVehicles:'কোনো অ্যাম্বুলেন্স নেই।',
     addDriver:'চালক যোগ করুন', driverName:'চালকের নাম', mobile:'মোবাইল নম্বর', vehicle:'গাড়ি', actions:'কাজ',
     active:'সক্রিয়', inactive:'নিষ্ক্রিয়', pwPending:'পাসওয়ার্ড বদলানো বাকি', resetPw:'পাসওয়ার্ড রিসেট', deactivate:'নিষ্ক্রিয় করুন',
@@ -73,6 +73,16 @@ const TEXT = {
     profileHelp:'এই ঠিকানা ও অবস্থান কাছের রোগী খুঁজতে ব্যবহার হয়। পরিবর্তন অডিট লগে থাকে।',
     passwordSaved:'পাসওয়ার্ড সংরক্ষিত হয়েছে।', locationFailed:'অবস্থান পাওয়া যায়নি। হাতে লিখুন।', sandboxDriver:'স্যান্ডবক্স চালকের লগইন',
     notFoundView:'কিছু পাওয়া যায়নি।', loading:'লোড হচ্ছে…',
+    roadKm:k=>`রাস্তায় ${k} কিমি`, gpsAge:s=>`GPS ${s} সেকেন্ড আগে`,
+    upgradesTitle:'উচ্চতর ধরনের গাড়ি (ICU) · ভাড়া বেশি হতে পারে', reserveUpgrade:id=>'উচ্চতর গাড়ি সংরক্ষণ: '+id,
+    upgradeConfirm:'রোগী বেসিক অ্যাম্বুলেন্স চেয়েছেন। ICU অ্যাম্বুলেন্সের ভাড়া বেশি হতে পারে। রোগীর সাথে ফোনে ভাড়া নিশ্চিত করেছেন?',
+    onlyUpgrades:'অনুরোধকৃত ধরনের কোনো গাড়ি প্রস্তুত নেই। উচ্চতর ধরনের গাড়ি শুধু রোগীর সম্মতিতে দিন।', higherCategory:'উচ্চতর ধরন',
+    signalAgo:m=>m<1?'এইমাত্র সংকেত':`শেষ সংকেত ${m} মিনিট আগে`, autoOffline:'সংকেত নেই · স্বয়ংক্রিয় অফলাইন',
+    soundOn:'সতর্ক শব্দ চালু (বন্ধ করতে চাপুন)', soundOff:'সতর্ক শব্দ বন্ধ (চালু করতে চাপুন)',
+    notifyEnable:'ডেস্কটপ নোটিফিকেশন চালু করুন', notifyOn:'ডেস্কটপ নোটিফিকেশন চালু', notifyBlocked:'ব্রাউজারে নোটিফিকেশন বন্ধ করা আছে। ব্রাউজারের সেটিংস থেকে চালু করুন।',
+    notifyTitle:'Med.ai: নতুন জরুরি অনুরোধ', notifyBody:'পোর্টাল খুলে অনুরোধটি দেখুন।', titleAlert:n=>`(${n}) নতুন জরুরি অনুরোধ`,
+    alertBanner:n=>`${n}টি নতুন জরুরি অনুরোধ! সতর্ক সংকেত থামাতে অনুরোধের তালিকায় একবার ক্লিক করুন।`,
+    alertMuted:'সতর্ক শব্দ বন্ধ আছে।', alertHelp:'নতুন অনুরোধ এলে শব্দ বাজবে, ট্যাবের নাম জ্বলবে এবং (চালু থাকলে) ডেস্কটপ নোটিফিকেশন আসবে। নোটিফিকেশনে রোগীর কোনো তথ্য থাকে না।',
     eq:{oxygen:'অক্সিজেন',stretcher:'স্ট্রেচার',monitor:'কার্ডিয়াক মনিটর',ventilator:'ভেন্টিলেটর',neonatal:'নবজাতক সরঞ্জাম'},
     cat:{basic:'বেসিক',advanced:'অ্যাডভান্সড (ICU)',neonatal:'নবজাতক'},
     em:{accident:'দুর্ঘটনা',unconscious:'অজ্ঞান',breathing:'শ্বাসকষ্ট',chest_pain:'বুকে ব্যথা',injury:'আঘাত',other:'অন্যান্য'},
@@ -138,7 +148,7 @@ const TEXT = {
     cancelPending:'Contact the operator to confirm cancellation before taking any other assignment.',
     addAmbulance:'Add ambulance', editAmbulance:'Edit ambulance', registration:'Registration number',
     driver:'Driver', notes:'Notes (optional)', save:'Save', chooseDriver:'Choose a driver', noFreeDriver:'No active driver without a vehicle. Add a driver first.',
-    vehicleHelp:'New ambulances start offline. Mark one available once its driver shares location.', edit:'Edit', status:'Status',
+    vehicleHelp:'New ambulances start offline. Once marked available, the driver must keep sharing location; after 10 minutes without a signal the ambulance goes offline automatically.', edit:'Edit', status:'Status',
     gps:'GPS', noFix:'No recent fix', availability:'Availability', update:'Update', noVehicles:'No ambulances enrolled.',
     addDriver:'Add driver', driverName:"Driver's name", mobile:'Mobile number', vehicle:'Vehicle', actions:'Actions',
     active:'Active', inactive:'Inactive', pwPending:'Password change pending', resetPw:'Reset password', deactivate:'Deactivate',
@@ -150,6 +160,16 @@ const TEXT = {
     profileHelp:'This address and location are used to match nearby patients. Changes are recorded in the audit log.',
     passwordSaved:'Password saved.', locationFailed:'Could not get a location. Enter it by hand.', sandboxDriver:'Sandbox driver login',
     notFoundView:'Nothing found.', loading:'Loading…',
+    roadKm:k=>`${k} km by road`, gpsAge:s=>`GPS ${s} s ago`,
+    upgradesTitle:'Higher category (ICU) · fare may be higher', reserveUpgrade:id=>'Reserve upgrade '+id,
+    upgradeConfirm:'The patient asked for a Basic ambulance. An ICU ambulance may cost more. Have you confirmed the fare with the patient by phone?',
+    onlyUpgrades:'No ambulance of the requested category is available. Offer a higher category only with the patient\'s consent.', higherCategory:'Higher category',
+    signalAgo:m=>m<1?'Signal just now':`Last signal ${m} min ago`, autoOffline:'No signal · automatically offline',
+    soundOn:'Alert sound on (press to mute)', soundOff:'Alert sound muted (press to turn on)',
+    notifyEnable:'Turn on desktop notifications', notifyOn:'Desktop notifications on', notifyBlocked:'Notifications are blocked in this browser. Allow them in the browser settings.',
+    notifyTitle:'Med.ai: new emergency request', notifyBody:'Open the portal to see the request.', titleAlert:n=>`(${n}) New emergency request`,
+    alertBanner:n=>`${n} new emergency request(s)! Click once in the request list to stop the alert.`,
+    alertMuted:'Alert sound is muted.', alertHelp:'New requests play a sound, flash the tab title and (if enabled) show a desktop notification. Notifications contain no patient details.',
     eq:{oxygen:'Oxygen',stretcher:'Stretcher',monitor:'Cardiac monitor',ventilator:'Ventilator',neonatal:'Neonatal kit'},
     cat:{basic:'Basic',advanced:'Advanced (ICU)',neonatal:'Neonatal'},
     em:{accident:'Accident',unconscious:'Unconscious',breathing:'Breathing difficulty',chest_pain:'Chest pain',injury:'Injury',other:'Other'},
@@ -326,6 +346,7 @@ function reset() {
   get('dispatch-search').value = ''; get('active').replaceChildren();
   get('signup').reset(); get('password-form').reset();
   showGate('login');
+  clearAlerts();
   clearNotice();
   notice(t('signedOut'));
 }
@@ -480,13 +501,15 @@ function go(id) {
   if (sandbox) notice(t('sandboxNotice'));
   if (lastBoard && !lastBoard.enabled) notice(t('intakeOff') + '. ' + t('intakeOffHelp'), true);
   render();
+  if (id === 'requests') acknowledge();  // opening the request list is the operator's response
   get('main').focus({preventScroll: true});
 }
 function roleChanged() {
   generation++; last = ''; lastBoard = null; boardBase = null; selectedRequest = null; latestJobs = []; stopGPS();
   get('active').replaceChildren();
   const p = current();
-  get('bell').hidden = p.role !== 'operator';
+  get('bell').hidden = get('sound-btn').hidden = p.role !== 'operator';
+  clearAlerts();
   view = p.role === 'operator' ? 'dashboard' : 'trips';
   buildNav();
   go(view);
@@ -584,7 +607,16 @@ function operatorPanels(container, base, board) {
     intake.querySelector('.panel-head').append(chip(board.enabled ? t('intakeOn') : t('intakeOff'), board.enabled ? 'info' : 'danger'));
     intake.append(el('p', board.enabled ? t('intakeOnHelp') : t('intakeOffHelp'), 'muted'));
     const open = el('button', t('viewRequests'), 'ghost-btn'); open.type = 'button'; open.onclick = () => go('requests');
-    intake.append(open);
+    intake.append(open, el('p', t('alertHelp'), 'muted small'));
+    if ('Notification' in window) {
+      if (Notification.permission === 'granted') intake.append(chip('✓ ' + t('notifyOn'), 'green'));
+      else if (Notification.permission === 'denied') intake.append(el('p', t('notifyBlocked'), 'banner error'));
+      else {
+        const allow = el('button', t('notifyEnable'), 'soft-btn'); allow.type = 'button';
+        allow.onclick = async () => { await Notification.requestPermission(); redrawBoard(); };
+        intake.append(allow);
+      }
+    }
     const total = board.fleet.length, avail = board.fleet.filter(v => v.status === 'available').length;
     const ready = panel(t('fleetReady'), '🚑');
     ready.querySelector('.panel-head').append(chip(total ? Math.round(avail * 100 / total) + '%' : '0%', avail ? 'green' : ''));
@@ -682,11 +714,19 @@ function requestCard(r, base, board) {
       acts.append(el('h4', t('suggested')));
     }
     for (const v of choices) {
-      const gps = v.distance_km === null ? t('noGps') : t('straightKm', v.distance_km) +
-        (typeof v.location?.accuracy === 'number' ? ' · ±' + Math.round(v.location.accuracy) + ' m' : '');
       const row = el('div', '', 'suggest');
-      row.append(el('span', v.id + ' · ' + catName(v.category) + ' · ' + gps), action(t('reserve', v.id), async () => {
+      row.append(vehicleSummary(v), action(t('reserve', v.id), async () => {
         if (await ask(t('reserveConfirm'))) await api(base + '/requests/' + r.id + '/assign', 'POST', {vehicle_id: v.id});
+      }, 'ghost-btn'));
+      acts.append(row);
+    }
+    const ups = r.upgrades || [];
+    if (ups.length) acts.append(el('h4', t('upgradesTitle')));
+    for (const v of ups) {
+      const row = el('div', '', 'suggest upgrade');
+      row.append(vehicleSummary(v, true), action(t('reserveUpgrade', v.id), async () => {
+        if (await ask(t('upgradeConfirm'), true))
+          await api(base + '/requests/' + r.id + '/assign', 'POST', {vehicle_id: v.id, upgrade: true});
       }, 'ghost-btn'));
       acts.append(row);
     }
@@ -701,7 +741,7 @@ function requestCard(r, base, board) {
         if (await ask(t('reserveConfirm') + ' (' + select.value + ')')) await api(base + '/requests/' + r.id + '/assign', 'POST', {vehicle_id: select.value});
       }, 'ghost-btn'));
       acts.append(row);
-    } else acts.append(el('p', t('noSuitable'), 'banner error'));
+    } else acts.append(el('p', ups.length ? t('onlyUpgrades') : t('noSuitable'), 'banner error'));
     acts.append(action(t('decline'), async () => {
       if (await ask(t('declineConfirm'), true)) await api(base + '/requests/' + r.id + '/decline', 'POST', {});
     }, 'danger-btn'));
@@ -717,6 +757,22 @@ function requestCard(r, base, board) {
     card.append(audit);
   }
   return card;
+}
+
+function vehicleSummary(v, upgrade = false) {
+  const box = el('div');
+  box.append(el('strong', v.id + ' · ' + catName(v.category)));
+  const why = el('div', '', 'why');
+  if (upgrade) why.append(chip(t('higherCategory'), 'warn'));
+  // Road distance when the router knows it; otherwise the straight line, labelled as such. Never minutes.
+  why.append(v.road_km != null ? chip(t('roadKm', v.road_km), 'green')
+    : chip(v.distance_km == null ? t('noGps') : t('straightKm', v.distance_km)));
+  if (v.location_recorded) {
+    const age = Math.max(0, Math.round(Date.now() / 1000 + clockOffset - v.location_recorded));
+    why.append(chip(t('gpsAge', age) + (typeof v.location?.accuracy === 'number' ? ' · ±' + Math.round(v.location.accuracy) + ' m' : '')));
+  }
+  box.append(why);
+  return box;
 }
 
 /* ---------- Maps ---------- */
@@ -964,6 +1020,11 @@ async function ambulancesView(block) {
   for (const v of vehicles) {
     const tr = el('tr'), fleet = live.get(v.id), statusNow = fleet?.status || v.status;
     const loc = fleet?.location ? coords(fleet.location) : t('noFix');
+    const signal = el('div');
+    signal.append(el('span', loc, 'small'));
+    if (fleet?.auto_offline) signal.append(el('br'), chip(t('autoOffline'), 'danger'));
+    else if (fleet?.last_signal && statusNow === 'available')
+      signal.append(el('br'), el('span', t('signalAgo', Math.floor((Date.now() / 1000 + clockOffset - fleet.last_signal) / 60)), 'small muted'));
     const acts = el('div', '', 'row');
     const edit = el('button', t('edit'), 'soft-btn'); edit.type = 'button';
     edit.onclick = () => { vehicleForm(formHolder, drivers, vehicles, v); formHolder.scrollIntoView({behavior: 'smooth'}); };
@@ -980,7 +1041,7 @@ async function ambulancesView(block) {
     if (v.driver && !v.driver_active) driverCell.push(el('br'), chip(t('inactive'), 'danger'));
     tr.append(cell(el('strong', v.id)), cell(v.registration || ''), cell(catName(v.category)),
       cell(v.equipment.map(eqName).join(', ') || t('notSpecified')), cell(...driverCell),
-      cell(statusChip(statusNow)), cell(el('span', loc, 'small')), cell(acts));
+      cell(statusChip(statusNow)), cell(signal), cell(acts));
     body.append(tr);
     mgmtRows.push([tr, [v.id, v.registration, v.driver?.name, v.category, label(statusNow)].join(' ')]);
   }
@@ -1130,6 +1191,77 @@ async function organizationView(block) {
   block.append(grid);
 }
 
+/* ---------- New-request alerts (operator) ---------- */
+// An alert keeps sounding until the operator interacts with the request list. Muting
+// silences only the sound; the banner, the bell and the flashing tab title remain.
+let audioCtx = null, muted = sessionStorage.getItem('medai-portal-mute') === '1';
+let alertKeys = [], acked = new Set(), announced = new Set(), alertTick = 0;
+const baseTitle = document.title;
+function unlockAudio() {
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+  } catch (_) { audioCtx = null; }
+}
+function beep() {
+  if (!audioCtx || audioCtx.state !== 'running') return;
+  const start = audioCtx.currentTime;
+  [[880, 0], [660, .28]].forEach(([freq, at]) => {
+    const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+    osc.frequency.value = freq; osc.type = 'square';
+    gain.gain.setValueAtTime(.0001, start + at);
+    gain.gain.exponentialRampToValueAtTime(.25, start + at + .02);
+    gain.gain.exponentialRampToValueAtTime(.0001, start + at + .25);
+    osc.connect(gain).connect(audioCtx.destination);
+    osc.start(start + at); osc.stop(start + at + .26);
+  });
+}
+const pendingAlerts = () => (current()?.role === 'operator' && token) ? alertKeys.filter(k => !acked.has(k)).length : 0;
+function updateAlertUi() {
+  const n = pendingAlerts(), banner = get('alert-banner');
+  banner.hidden = !n;
+  if (n) banner.textContent = t('alertBanner', n) + (muted ? ' ' + t('alertMuted') : '');
+  const s = get('sound-btn');
+  s.textContent = muted ? '🔇' : '🔊';
+  s.setAttribute('aria-pressed', String(muted));
+  s.setAttribute('aria-label', muted ? t('soundOff') : t('soundOn'));
+  s.title = muted ? t('soundOff') : t('soundOn');
+  if (!n && document.title !== baseTitle) document.title = baseTitle;
+}
+function acknowledge() {
+  if (get('app').hidden || document.visibilityState !== 'visible' || !['dashboard', 'requests'].includes(view)) return;
+  alertKeys.forEach(k => acked.add(k));
+  updateAlertUi();
+}
+function trackAlerts(board) {
+  // A request that returns to the queue (new deadline) alerts again.
+  alertKeys = board.requests.filter(r => r.status === 'queued').map(r => r.id + '@' + r.deadline);
+  const fresh = alertKeys.filter(k => !announced.has(k));
+  fresh.forEach(k => announced.add(k));
+  if (fresh.length && 'Notification' in window && Notification.permission === 'granted' && (document.hidden || !document.hasFocus())) {
+    try {
+      const note = new Notification(t('notifyTitle'), {body: t('notifyBody'), tag: 'medai-sos', renotify: true, requireInteraction: true});
+      note.onclick = () => { window.focus(); go('requests'); note.close(); };
+    } catch (_) { /* the banner, sound and title still alert */ }
+  }
+  updateAlertUi();
+}
+function clearAlerts() { alertKeys = []; acked = new Set(); announced = new Set(); updateAlertUi(); }
+document.addEventListener('pointerdown', () => { unlockAudio(); acknowledge(); }, true);
+document.addEventListener('keydown', () => { unlockAudio(); acknowledge(); }, true);
+get('sound-btn').onclick = () => {
+  muted = !muted;
+  sessionStorage.setItem('medai-portal-mute', muted ? '1' : '0');
+  updateAlertUi();
+};
+setInterval(() => {
+  const n = pendingAlerts();
+  if (!n) return;
+  alertTick++;
+  document.title = alertTick % 2 ? '🚨 ' + t('titleAlert', n) : baseTitle;
+  if (!muted && alertTick % 2) beep();
+}, 1500);
+
 /* ---------- Polling ---------- */
 const activeStates = ['queued', 'awaiting_driver', 'dispatched', 'en_route', 'arrived', 'onboard', 'cancel_requested'];
 const trackingStates = ['dispatched', 'en_route', 'arrived', 'onboard'];
@@ -1153,6 +1285,7 @@ async function refresh() {
       const {server_time, ...board} = payload;
       if (Number.isFinite(server_time)) clockOffset = server_time - Date.now() / 1000;
       if (!board.enabled) notice(t('intakeOff') + '. ' + t('intakeOffHelp'), true);
+      trackAlerts(board);
       setBell(board.requests.filter(r => r.status === 'queued').length);
       const serialized = JSON.stringify(board);
       if (serialized === last) return;

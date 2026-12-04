@@ -185,6 +185,12 @@ fieldset.panel-plain legend {padding:0 6px;color:var(--muted);font-weight:650;fo
 .conn {font-weight:600;font-size:.8rem}
 .conn:empty {display:none}
 
+.banner.alert {background:var(--danger);color:#fff;border-color:var(--danger);font-weight:700;animation:pulse 1.2s ease-in-out infinite}
+@keyframes pulse {50% {opacity:.75}}
+.icon-btn.sound[aria-pressed="true"] {background:var(--danger-soft);color:var(--danger);outline:2px solid var(--danger)}
+.suggest .why {display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
+.suggest.upgrade {border-color:var(--warn);background:var(--warn-soft)}
+
 /* Responsive */
 @media (max-width:1100px) {.board{grid-template-columns:1fr}.sticky-map{position:static}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:860px) {

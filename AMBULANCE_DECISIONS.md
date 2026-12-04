@@ -68,6 +68,24 @@ Not done:
 - Messages coming from the server (errors) are still in English.
 - Not yet checked on the phone's browser.
 
+## Phase 4 (approved)
+
+Decisions made by the owner on 2026-12-04:
+
+| Topic | Decision |
+|---|---|
+| Ambulance with no driver signal | An "available" ambulance goes offline automatically after 10 minutes without a location from its driver (`MEDAI_SOS_SIGNAL_TIMEOUT`). The audit log records it and the operator sees "No signal · automatically offline". Marking it available again starts a new 10 minutes. |
+| Ranking | The operator's recommendations are ranked by road distance from the free local OSRM, shown as "X km by road". If routing is off or fails, the straight-line distance is shown and labelled as such. Minutes are never shown. "Notify best driver" uses the same road distance. |
+| Higher category | A Basic request can be offered an Advanced (ICU) ambulance only after all exact matches, never picked automatically, and only after the operator confirms they agreed the fare with the patient by phone. The audit log records it. Advanced and Neonatal requests stay exact. If only an upgrade is free nearby, the request goes to that partner instead of "no ambulance", but a partner with an exact match always comes first. |
+| Operator alerts | A new or returning request plays an alert sound, flashes the tab title, shows a red banner and (if allowed) a desktop notification that contains no patient details. The alert continues until the operator opens or clicks in the request list. Mute silences only the sound and is shown clearly. |
+
+Built and tested (backend tests and a headless browser run in the sandbox with local OSRM).
+
+Known limits:
+
+- Browsers slow down timers in a tab that has been hidden for more than 5 minutes, so the alert and the 4-second refresh can be delayed by up to a minute. Keep the portal tab visible. A dependable alert on a hidden tab or a locked phone needs push or SMS (Phase 5).
+- Partner selection still uses straight-line distance. Road distance is used inside the partner, for choosing the vehicle.
+
 ## Free now, or needs funding
 
 | Works at ৳0 | Needs funding or free hosting later |

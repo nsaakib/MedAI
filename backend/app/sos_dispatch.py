@@ -76,6 +76,8 @@ ACTIVE = "('queued','awaiting_driver','dispatched','en_route','arrived','onboard
 WEB = Path(__file__).with_name('sos_web')
 EQUIPMENT = {'oxygen', 'stretcher', 'monitor', 'ventilator', 'neonatal'}
 FLEET = {'available','offline','out_of_service','busy'}
+MAX_LIVE_ACCURACY_M = 200
+MAX_SPEED_MPS = 150/3.6
 PHONE = re.compile(r'^(?:\+?88)?01[3-9][0-9]{8}$')
 
 
@@ -139,6 +141,10 @@ class Action(Strict):
     reason: str = Field(default='', max_length=200)
 
 
+class Duty(Strict):
+    on: bool
+
+
 class Availability(Strict):
     status: Literal['available','offline','out_of_service','busy']
 
@@ -200,6 +206,14 @@ def enabled():
 def event(db, actor, target, action):
     db.execute('INSERT INTO sos_events(target,actor,action,created) VALUES(?,?,?,?)',
                (target,actor,action,now()))
+
+
+def after_own_trip(db, vehicle_id):
+    """True when the vehicle is busy because its last trip was completed, not because an operator set it."""
+    trip=db.execute("SELECT updated FROM sos_assignments WHERE vehicle_id=? AND status='completed' ORDER BY updated DESC LIMIT 1",(vehicle_id,)).fetchone()
+    if not trip: return False
+    operator_change=db.execute("SELECT created FROM sos_events WHERE target=? AND action LIKE 'fleet.%' ORDER BY id DESC LIMIT 1",(vehicle_id,)).fetchone()
+    return operator_change is None or operator_change['created']<=trip['updated']
 
 
 def distance(a,b):
@@ -979,11 +993,61 @@ def register_sos(app, store, auth):
         if previous and received-previous['recorded'] < minimum_interval:
             return False
         point=body.model_dump()
+        # Live views only show plausible fixes. A vague fix or an impossible jump is
+        # dropped (the driver still counts as signalling); the last good fix stays.
+        if (point.get('accuracy') or 0) > MAX_LIVE_ACCURACY_M:
+            return False
+        if previous and received-previous['recorded'] <= 90:
+            before=store.decrypt(previous['payload'])
+            metres=distance(before,point)*1000-(before.get('accuracy') or 0)-(point.get('accuracy') or 0)
+            if metres > 0 and metres/max(1,received-previous['recorded']) > MAX_SPEED_MPS:
+                return False
         if point['observed_at'] is None:
             point.pop('observed_at')
         db.execute('INSERT OR REPLACE INTO sos_gps VALUES(?,?,?)',
                    (vehicle,received,store.encrypt(point)))
         return True
+
+    @app.get('/api/sos/driver/{org}/vehicle')
+    def my_vehicle(org:str,user=Depends(auth)):
+        with store.db() as db:
+            member(db,user['id'],org,'driver')
+            mine=[v for v in fleet_rows(db,store,org) if v['driver_id']==user['id']]
+            if not mine: return None
+            v=mine[0]
+            return {k:v.get(k) for k in ('id','status','registration','category','equipment','last_signal','auto_offline')}
+
+    @app.post('/api/sos/driver/{org}/duty')
+    def duty(org:str,body:Duty,user=Depends(auth)):
+        live()
+        with store.db() as db:
+            db.execute('BEGIN IMMEDIATE')
+            member(db,user['id'],org,'driver')
+            expire(db, store, intake_enabled())
+            v=db.execute('SELECT id,status FROM sos_vehicles WHERE driver_id=? AND org_id=?',(user['id'],org)).fetchone()
+            if not v: fail(409,'No ambulance is assigned to you. Ask your operator.')
+            if db.execute('SELECT 1 FROM sos_assignments WHERE vehicle_id=? AND active=1',(v['id'],)).fetchone():
+                fail(409,'Finish or hand back the current trip first.')
+            status=v['status']
+            if status=='busy' and after_own_trip(db,v['id']):
+                # Busy only because the driver just finished a trip: the driver decides when they are ready again.
+                status='offline'
+                db.execute("UPDATE sos_vehicles SET status='offline' WHERE id=?",(v['id'],))
+                if not body.on: event(db,user['id'],v['id'],'fleet.driver_off_duty')
+            if body.on:
+                if status=='offline':
+                    db.execute("UPDATE sos_vehicles SET status='available' WHERE id=?",(v['id'],))
+                    event(db,user['id'],v['id'],'fleet.driver_on_duty')
+                    status='available'
+                elif status=='available':
+                    touch_signal(db,v['id'])
+                else:
+                    fail(409,'The operator has marked this ambulance '+status.replace('_',' ')+'. Ask your operator.')
+            elif status=='available':
+                db.execute("UPDATE sos_vehicles SET status='offline' WHERE id=?",(v['id'],))
+                event(db,user['id'],v['id'],'fleet.driver_off_duty')
+                status='offline'
+            return {'status':status}
 
     @app.post('/api/sos/driver/{org}/availability-location', status_code=204)
     def availability_location(org:str,body:DriverFix,user=Depends(auth)):

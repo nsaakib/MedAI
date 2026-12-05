@@ -49,7 +49,23 @@ cd D:\med_ai_flutter\backend
 
 The SOS worker runs with the API lifespan when live dispatch is enabled or in the sandbox. Each request goes to one verified staffed partner at a time. The operator response window defaults to 90 seconds, and fallback is bounded by both a retry count and a total time budget. Verified staff authorize vehicle reservation. The assigned driver accepts separately. Where configured and comparable, road-duration estimates rank suitable vehicles with usable GPS. GPS freshness, accuracy, distance, and fleet capacity provide the fallback.
 
-For a device acceptance run, verify pickup search or map pin, destination, booking, operator approval, driver acceptance, pickup GPS, route, patient on board and completion. Also test decline, expiry with screens closed, cancellation, and a phone network interruption. The driver browser publishes foreground GPS and may pause when backgrounded or locked. Continuous background tracking requires a separate device or native integration. Live provider access, operational onboarding, and phone testing are prerequisites for a production launch.
+For a device acceptance run, verify pickup search or map pin, destination, booking, operator approval, driver acceptance, pickup GPS, route, patient on board and completion. Also test decline, expiry with screens closed, cancellation, and a phone network interruption. The driver browser publishes foreground GPS and may pause when backgrounded or locked. Background tracking uses the Med.ai Driver app (see below). Live provider access, operational onboarding, and phone testing are prerequisites for a production launch.
+
+## Driver app (Med.ai Driver)
+
+The driver app lives in [driver_app/](driver_app/). Build it with the server address baked in. Over USB, use the phone's own loopback:
+
+```powershell
+cd D:\med_ai_flutter\driver_app
+flutter build apk --release --dart-define=API_BASE_URL=http://127.0.0.1:18000
+$adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
+& $adb install -r build\app\outputs\flutter-apk\app-release.apk
+& $adb reverse tcp:18000 tcp:8000
+```
+
+For a real deployment, use the HTTPS address of the backend instead. Any other plain `http` address is refused. The app's Gradle settings turn off Kotlin incremental builds, because the project (D:) and the pub cache (C:) are on different drives.
+
+On the phone: allow location and notifications, allow **Full screen notifications** (the app opens that page the first time the driver goes on duty), and set Battery to **Unrestricted** (Settings → Apps → Med.ai Driver → Battery). After reconnecting the USB cable, run the `adb reverse` line again, or the app shows "Cannot reach the server". The driver signs in with their phone number and the password the operator gave them.
 
 ## Local road routing (free, development only)
 

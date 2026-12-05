@@ -129,3 +129,66 @@ def test_routing_outage_falls_back_to_straight_line(tmp_path, monkeypatch):
     trip = request(c, account(c, 'outage_patient'), 'outage_trip_00001')
     row = board_row(c, p, trip)
     assert row['recommended'][0]['road_km'] is None and row['recommended'][0]['distance_km'] is not None
+
+
+def test_driver_duty_switch_controls_availability(tmp_path):
+    app, c = client_for(tmp_path)
+    p = partner(c, 'duty_center')
+    base = f'/api/sos/driver/{p[5]}'
+    assert c.get(base + '/vehicle', headers=p[1]).json()['status'] == 'available'
+    assert c.post(base + '/duty', headers=p[1], json={'on': False}).json() == {'status': 'offline'}
+    patient = account(c, 'duty_patient')
+    assert request(c, patient, 'duty_trip_0000001')['status'] == 'no_coverage'
+    assert c.post(base + '/duty', headers=p[1], json={'on': True}).json() == {'status': 'available'}
+    with app.state.store.db() as db:
+        actions = [r[0] for r in db.execute('SELECT action FROM sos_events WHERE target=?', (p[4],))]
+    assert 'fleet.driver_off_duty' in actions and 'fleet.driver_on_duty' in actions
+    # The operator's "out of service" is not overridden by the driver.
+    c.post(p[2] + '/fleet/' + p[4], headers=p[0], json={'status': 'out_of_service'})
+    assert c.post(base + '/duty', headers=p[1], json={'on': True}).status_code == 409
+    assert c.get(base + '/vehicle', headers=account(c, 'duty_outsider')).status_code == 404
+
+
+def test_vague_or_impossible_fixes_are_not_shown_live(tmp_path):
+    app, c = client_for(tmp_path)
+    p = partner(c, 'jump_center')
+    url = f'/api/sos/driver/{p[5]}/availability-location'
+
+    def fleet():
+        return c.post(p[2] + '/board', headers=p[0]).json()['fleet'][0]
+
+    good = {'lat': 23.7800, 'lng': 90.4000, 'accuracy': 20, 'observed_at': now() - 25}
+    assert c.post(url, headers=p[1], json=good).status_code == 204
+    with app.state.store.db() as db:
+        db.execute('UPDATE sos_gps SET recorded=recorded-20')
+    # 5 km in 20 seconds is 900 km/h: ignored, and the last good fix stays.
+    jump = {'lat': 23.8250, 'lng': 90.4000, 'accuracy': 20, 'observed_at': now() - 15}
+    assert c.post(url, headers=p[1], json=jump).status_code == 204
+    assert fleet()['location']['lat'] == 23.78
+    vague = {'lat': 23.7801, 'lng': 90.4001, 'accuracy': 900, 'observed_at': now() - 8}
+    assert c.post(url, headers=p[1], json=vague).status_code == 204
+    assert fleet()['location']['accuracy'] == 20
+    # A plausible move (about 100 m in 20 s) is accepted.
+    near = {'lat': 23.7809, 'lng': 90.4000, 'accuracy': 20, 'observed_at': now()}
+    assert c.post(url, headers=p[1], json=near).status_code == 204
+    assert fleet()['location']['lat'] == 23.7809
+
+
+def test_driver_can_go_back_on_duty_after_finishing_a_trip(tmp_path):
+    app, c = client_for(tmp_path)
+    p = partner(c, 'after_trip_center')
+    duty = f'/api/sos/driver/{p[5]}/duty'
+    patient = account(c, 'after_trip_patient')
+    trip = request(c, patient, 'after_trip_000001')
+    held = c.post(p[2] + '/requests/' + trip['id'] + '/assign', headers=p[0], json={}).json()
+    job = p[3] + '/' + held['assignment']['id']
+    for action in ('accept', 'en_route', 'arrived', 'complete'):
+        assert c.post(job, headers=p[1], json={'action': action}).status_code == 200
+    assert c.get(f'/api/sos/driver/{p[5]}/vehicle', headers=p[1]).json()['status'] == 'busy'
+    # Busy only because of the driver's own finished trip: the driver says when they are ready.
+    assert c.post(duty, headers=p[1], json={'on': True}).json() == {'status': 'available'}
+    # Busy set by the operator is not overridden by the driver.
+    assert c.post(p[2] + '/fleet/' + p[4], headers=p[0], json={'status': 'busy'}).status_code == 200
+    with app.state.store.db() as db:
+        db.execute('UPDATE sos_assignments SET updated=updated-5')
+    assert c.post(duty, headers=p[1], json={'on': True}).status_code == 409

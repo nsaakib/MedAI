@@ -109,6 +109,51 @@ Known limits:
 - Push is not reliable on iPhone unless the portal is installed to the home screen.
 - Push delivery is not guaranteed by Google's or the phone's services. That is why the operator's phone call stays the fallback.
 
+## Phase 6 (in testing, not yet approved)
+
+Decisions made by the owner on 2026-12-04:
+
+| Topic | Decision |
+|---|---|
+| Background GPS | A small separate Android app, **Med.ai Driver** (`driver_app/`), installed as an APK. The patient app is unchanged. Publishing on the Play Store ($25) needs the owner's approval first. |
+| When the location is shared | About every 60 seconds while the driver is on duty, about every 5 seconds during a trip, and never while off duty. An Android notification is always visible while the location is being shared. |
+| Extras | An operator fleet map in the portal, and a GPS jump filter on the server. No trip location history. |
+
+Built:
+
+- Driver duty switch, `POST /api/sos/driver/{org}/duty`. On duty makes an offline vehicle available, and off duty takes it offline. The switch is refused during an active trip, and it can't override a status the operator set, such as maintenance.
+- `GET /api/sos/driver/{org}/vehicle` shows the driver their own vehicle only.
+- GPS filter: fixes vaguer than 200 m are not stored as live, and neither are fixes that would mean moving faster than 150 km/h since the last fix (allowing for both accuracies).
+- Portal **Live map** (Dispatch section) shows pickups, the vehicle on a trip and on-duty vehicles. Each one says how old its position is. Vehicles without a recent position are listed as "no live position" and are not drawn.
+- The driver app: phone-number sign-in, the one-time password change, duty switch, offers with a ringing notification, accept or reject with a reason, trip steps, calling the patient, directions in Google Maps, Bangla by default.
+- After a completed trip the ambulance is "busy" until the driver turns duty back on. The driver can clear only a "busy" that came from their own finished trip, not one the operator set.
+- When the server takes the ambulance off duty (an unanswered offer, the operator, or no signal for 10 minutes), the app stops sharing and tells the driver why, instead of still showing "on duty".
+- A new offer uses a full-screen notification, like an incoming call, to wake a locked phone. The notification says only "New ambulance offer"; the app itself never opens over the lock screen, so trip details stay behind the PIN. Android 14 also needs **Full screen notifications** allowed for the app: the app asks once when the driver first goes on duty, and a tip with a button stays on screen.
+
+Tests: backend duty, after-trip and GPS filter tests in `tests/test_matching.py` (8 pass, 33 across the ambulance test files); 3 unit tests and `flutter analyze` in `driver_app/`; the fleet map in a headless browser.
+
+Phone test on the Samsung A52 over USB, 2026-12-04:
+
+- Sign-in with the phone number, the forced password change, and location permission.
+- Live trip tracking started by itself. With the screen locked for 70 seconds, the server kept getting fixes no more than 12 seconds old, with 9–36 m accuracy.
+- The portal live map showed the phone's ambulance as "live · 0–1 s ago". This found a bug: the map zoomed in too far to show both pins. Fixed.
+- Every trip step from accepted to completed, and the duty switch on and off.
+- An offer reached the locked phone within about 5 seconds, but only as a small icon. That led to the full-screen alert above.
+
+Re-test of the full-screen alert on the same phone, 2026-12-06:
+
+- With the phone locked and dozing, the screen turned on by itself about 15 seconds after the operator reserved the ambulance. The phone stayed locked, and the lock screen showed only "New ambulance offer · open the app to accept or reject", with no patient details. Android reported the full-screen permission as allowed and the alert as a call-category notification.
+- The first offer expired unanswered and went back to the operator queue, as intended. A second offer was accepted in the app, and live trip tracking started immediately (latest fix 2 seconds old, 11 m accuracy).
+- The phone was on silent, so the alert only vibrated once, and the owner did not notice the screen turn on (it was lit only briefly).
+
+Owner's decision on 2026-12-06: a new offer **rings like an alarm, even on silent**. It uses the alarm sound, repeats the sound and vibration until the offer is opened, answered or expires (about 90 seconds), and keeps the locked screen lit while it rings. The ring stops as soon as the offer is accepted, rejected, expired or given to someone else. This is built and installed, but **not yet tested on the phone**. The owner will test it later. Do Not Disturb may still silence it, depending on the phone's settings.
+
+Known limits:
+
+- The app is sideloaded, so Android warns when it is installed.
+- Samsung may stop the app in the background. Set its battery use to **Unrestricted**, and don't swipe it away from recent apps.
+- The release APK talks only to HTTPS servers, or to `127.0.0.1` over USB for testing. Field use needs a public HTTPS backend, which is not funded yet.
+
 ## Free now, or needs funding
 
 | Works at ৳0 | Needs funding or free hosting later |
@@ -117,6 +162,7 @@ Known limits:
 | OpenStreetMap tiles for development | A tile service within its usage rules, once there are real users |
 | OSRM routing on this PC | OSRM on a server, for a road ETA in the field |
 | Map pin and landmark note | Address search |
+| Driver app as a sideloaded APK | Play Store listing ($25 one-time) |
 | Operator calls the driver by phone (manual notice) | SMS alerts to drivers and OTP for requests without an account |
 | 999 button and the dialer | |
 

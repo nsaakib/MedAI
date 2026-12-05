@@ -92,6 +92,9 @@ const TEXT = {
     pushSt:{queued:'পাঠানো হচ্ছে…',sending:'পাঠানো হচ্ছে…',sent:'চালকের ফোনে পুশ পাঠানো হয়েছে (পৌঁছানো নিশ্চিত নয়)',
       no_device:'চালকের ফোনে অ্যালার্ট চালু নেই · চালককে ফোন করুন',failed:'পুশ পাঠানো যায়নি · চালককে ফোন করুন',closed:'বন্ধ'},
     offerBanner:'নতুন অ্যাম্বুলেন্স অফার! নিচে গ্রহণ বা প্রত্যাখ্যান করুন।', offerTitle:'নতুন অ্যাম্বুলেন্স অফার',
+    vFleetMap:'লাইভ ম্যাপ', fleetList:'গাড়ি ও ট্রিপ', liveNow:s=>`লাইভ · ${s} সেকেন্ড আগে`, noLivePosition:'লাইভ অবস্থান নেই',
+    noVehicleYet:'এখনো গাড়ি নেই', fleetMapEmpty:'এখন কোনো লাইভ অবস্থান নেই।', fleetListEmpty:'কোনো সক্রিয় ট্রিপ বা ডিউটিতে থাকা গাড়ি নেই।',
+    noTiles:'ম্যাপ টাইল চালু নেই।', fleetMapHelp:'শুধু সাম্প্রতিক অবস্থান ম্যাপে দেখানো হয়। পুরনো অবস্থান লাইভ হিসেবে দেখানো হয় না।',
     eq:{oxygen:'অক্সিজেন',stretcher:'স্ট্রেচার',monitor:'কার্ডিয়াক মনিটর',ventilator:'ভেন্টিলেটর',neonatal:'নবজাতক সরঞ্জাম'},
     cat:{basic:'বেসিক',advanced:'অ্যাডভান্সড (ICU)',neonatal:'নবজাতক'},
     em:{accident:'দুর্ঘটনা',unconscious:'অজ্ঞান',breathing:'শ্বাসকষ্ট',chest_pain:'বুকে ব্যথা',injury:'আঘাত',other:'অন্যান্য'},
@@ -188,6 +191,9 @@ const TEXT = {
     pushSt:{queued:'Sending…',sending:'Sending…',sent:'Push sent to the driver\'s phone (delivery not confirmed)',
       no_device:'Driver has no alerts turned on · phone the driver',failed:'Push could not be sent · phone the driver',closed:'Closed'},
     offerBanner:'New ambulance offer! Accept or reject below.', offerTitle:'New ambulance offer',
+    vFleetMap:'Live map', fleetList:'Vehicles and trips', liveNow:s=>`Live · ${s} s ago`, noLivePosition:'No live position',
+    noVehicleYet:'No vehicle yet', fleetMapEmpty:'No live positions right now.', fleetListEmpty:'No active trips or ambulances on duty.',
+    noTiles:'Map tiles are not configured.', fleetMapHelp:'Only recent positions are drawn. An old position is never shown as live.',
     eq:{oxygen:'Oxygen',stretcher:'Stretcher',monitor:'Cardiac monitor',ventilator:'Ventilator',neonatal:'Neonatal kit'},
     cat:{basic:'Basic',advanced:'Advanced (ICU)',neonatal:'Neonatal'},
     em:{accident:'Accident',unconscious:'Unconscious',breathing:'Breathing difficulty',chest_pain:'Chest pain',injury:'Injury',other:'Other'},
@@ -494,12 +500,12 @@ get('signup').onsubmit = async e => {
 /* ---------- Shell: navigation, search, bell, menus ---------- */
 const NAV = {
   operator: [['gOverview', [['dashboard', '▦', 'vDashboard']]],
-    ['gDispatch', [['requests', '✚', 'vRequests'], ['history', '↺', 'vHistory']]],
+    ['gDispatch', [['requests', '✚', 'vRequests'], ['fleetmap', '⌖', 'vFleetMap'], ['history', '↺', 'vHistory']]],
     ['gManagement', [['ambulances', '🚑', 'vAmbulances'], ['drivers', '👤', 'vDrivers'], ['organization', '🏥', 'vOrganization']]]],
   driver: [['gDriver', [['trips', '✚', 'vTrips'], ['location', '⌖', 'vLocation']]]],
 };
 const isManagement = () => ['ambulances', 'drivers', 'organization'].includes(view);
-const isBoardView = () => ['dashboard', 'requests', 'history'].includes(view);
+const isBoardView = () => ['dashboard', 'requests', 'history', 'fleetmap'].includes(view);
 function buildNav() {
   const p = current(), nav = get('nav');
   nav.replaceChildren();
@@ -534,7 +540,7 @@ function go(id) {
   get('main').focus({preventScroll: true});
 }
 function roleChanged() {
-  generation++; last = ''; lastBoard = null; boardBase = null; selectedRequest = null; latestJobs = []; stopGPS();
+  generation++; last = ''; lastBoard = null; boardBase = null; selectedRequest = null; latestJobs = []; stopGPS(); fleetMapState = null;
   get('active').replaceChildren();
   const p = current();
   get('bell').hidden = p.role !== 'operator';
@@ -625,6 +631,7 @@ function hero(board) {
 }
 
 function operatorPanels(container, base, board) {
+  if (view === 'fleetmap') { fleetMapView(container, board); return; }
   const activeList = board.requests.filter(r => activeStates.includes(r.status));
   const history = board.requests.filter(r => !activeStates.includes(r.status));
   const q = get('dispatch-search').value.trim().toLowerCase();
@@ -849,6 +856,15 @@ function plot(node, patient, vehicles) {
 function streetMap(node, request, vehicles) {
   const pickup = request.patient;
   if (!tileConfig?.tiles) { plot(node, pickup, vehicles); return; }
+  const pins = [[t('pickup'), pickup, ''], ...vehicles.filter(v => v.location).map(v => [v.id, v.location, 'vehicle'])];
+  if (request.destination?.pin) pins.push([t('hospital'), request.destination.pin, 'destination']);
+  const map = tileMap(pickup, 14, [mapLink(pickup)]);
+  map.setPins(pins);
+  node.append(map.root);
+}
+// A tile map whose markers can be replaced without losing the operator's pan and zoom.
+function tileMap(center, startZoom, extraControls = []) {
+  const root = el('div');
   const surface = el('div', '', 'street-map');
   surface.tabIndex = 0;
   surface.setAttribute('aria-label', t('streetMapLabel'));
@@ -862,9 +878,9 @@ function streetMap(node, request, vehicles) {
   zoomIn.type = zoomOut.type = 'button';
   zoomIn.setAttribute('aria-label', t('zoomIn'));
   zoomOut.setAttribute('aria-label', t('zoomOut'));
-  controls.append(zoomIn, zoomOut, mapLink(pickup));
-  node.append(surface, credit, controls);
-  let zoom = 14, offsetX = 0, offsetY = 0;
+  controls.append(zoomIn, zoomOut, ...extraControls);
+  root.append(surface, credit, controls);
+  let zoom = startZoom, offsetX = 0, offsetY = 0, pins = [];
   const project = p => {
     const scale = 256 * 2 ** zoom;
     const sin = Math.sin(Math.max(-85, Math.min(85, p.lat)) * Math.PI / 180);
@@ -872,7 +888,7 @@ function streetMap(node, request, vehicles) {
   };
   function paint() {
     if (!surface.isConnected) return;
-    const [x, y] = project(pickup);
+    const [x, y] = project(center);
     const originX = x - surface.clientWidth / 2 - offsetX, originY = y - surface.clientHeight / 2 - offsetY;
     const seen = new Map(Array.from(surface.querySelectorAll('img'), tile => [tile.dataset.key, tile]));
     const count = 2 ** zoom;
@@ -894,8 +910,6 @@ function streetMap(node, request, vehicles) {
     }
     for (const tile of seen.values()) tile.remove();
     surface.querySelectorAll('.map-marker').forEach(marker => marker.remove());
-    const pins = [[t('pickup'), pickup, ''], ...vehicles.filter(v => v.location).map(v => [v.id, v.location, 'vehicle'])];
-    if (request.destination?.pin) pins.push([t('hospital'), request.destination.pin, 'destination']);
     for (const [name, point, kind] of pins) {
       const [px, py] = project(point);
       const marker = el('span', name, 'map-marker ' + kind);
@@ -920,8 +934,66 @@ function streetMap(node, request, vehicles) {
     if (!pointer) return;
     offsetX += e.clientX - pointer[0]; offsetY += e.clientY - pointer[1]; pointer = [e.clientX, e.clientY]; paint();
   };
-  requestAnimationFrame(paint);
+  return {root, setPins(next) { pins = next; requestAnimationFrame(paint); }};
 }
+
+/* ---------- Operator fleet map ---------- */
+// Only positions the server still treats as live are drawn; everything else is listed
+// with how long ago it was last heard from, never drawn as if it were current.
+let fleetMapState = null;
+// Centre and zoom that keep every pin inside the 340 px tall map, even on a narrow phone screen.
+function fitView(points) {
+  const lats = points.map(p => p.lat), lngs = points.map(p => p.lng);
+  const merc = lat => { const sin = Math.sin(lat * Math.PI / 180); return .5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI); };
+  const north = Math.max(...lats), south = Math.min(...lats), east = Math.max(...lngs), west = Math.min(...lngs);
+  const center = {lat: (north + south) / 2, lng: (east + west) / 2};
+  if (points.length < 2) return {center, zoom: 15};
+  const width = 280, height = 260; // usable pixels after leaving room for the pin labels
+  const spanX = Math.max((east - west) / 360, 1e-6), spanY = Math.max(merc(south) - merc(north), 1e-6);
+  const zoom = Math.floor(Math.log2(Math.min(width / (spanX * 256), height / (spanY * 256))));
+  return {center, zoom: Math.max(5, Math.min(16, zoom))};
+}
+function fleetMapView(container, board) {
+  container.append(pageTitle('vFleetMap'), el('p', t('fleetMapHelp'), 'muted'));
+  const trips = board.requests.filter(r => activeStates.includes(r.status));
+  const pins = [], rows = [];
+  for (const r of trips) {
+    if (r.patient) pins.push([t('pickup') + ' · ' + r.id.slice(0, 6), r.patient, '']);
+    const a = r.assignment;
+    if (a?.location) pins.push(['🚑 ' + a.ambulance_id, a.location, 'vehicle']);
+    rows.push([t('request') + ' ' + r.id.slice(0, 10), label(r.status),
+      a ? (a.location ? t('liveNow', age(a.location_recorded)) : t('noLivePosition')) : t('noVehicleYet'), a?.location ? 'green' : 'warn']);
+  }
+  const onTrip = new Set(trips.map(r => r.assignment?.ambulance_id).filter(Boolean));
+  for (const v of board.fleet.filter(v => !onTrip.has(v.id) && v.status !== 'offline' && v.status !== 'out_of_service')) {
+    if (v.location) pins.push([v.id, v.location, 'vehicle']);
+    rows.push([v.id, label(v.status), v.location ? t('liveNow', age(v.location_recorded)) : t('noLivePosition'), v.location ? 'green' : 'warn']);
+  }
+  const grid = el('div', '', 'board');
+  const mapCard = panel(t('vFleetMap'), '⌖');
+  const listCard = panel(t('fleetList'), '🚑');
+  grid.append(mapCard, listCard);
+  container.append(grid);
+  if (!pins.length) mapCard.append(el('p', t('fleetMapEmpty'), 'muted'));
+  else if (!tileConfig?.tiles) mapCard.append(el('p', t('noTiles'), 'muted'));
+  else {
+    const points = pins.map(p => p[1]);
+    if (!fleetMapState) {
+      const view = fitView(points);
+      fleetMapState = tileMap(view.center, view.zoom);
+    }
+    mapCard.append(fleetMapState.root);
+    fleetMapState.setPins(pins);
+  }
+  if (!rows.length) listCard.append(el('p', t('fleetListEmpty'), 'muted'));
+  for (const [name, state, gps, tone] of rows) {
+    const row = el('div', '', 'suggest');
+    const left = el('div'); left.append(el('strong', name), el('div', state, 'muted small'));
+    row.append(left, chip(gps, tone));
+    listCard.append(row);
+  }
+}
+const age = recorded => Math.max(0, Math.round(Date.now() / 1000 + clockOffset - recorded));
 
 /* ---------- Driver ---------- */
 let gpsTimer = null, gpsBusy = false, gpsMessage = t('locOff');

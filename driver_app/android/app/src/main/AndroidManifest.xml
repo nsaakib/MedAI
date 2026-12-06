@@ -36,6 +36,17 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <!-- The small alarm screen for a new offer: over the lock screen, like an incoming call.
+             It shows no patient details; the app itself still never opens over the lock screen. -->
+        <activity
+            android:name=".OfferAlarmActivity"
+            android:exported="false"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:excludeFromRecents="true"
+            android:launchMode="singleInstance"
+            android:taskAffinity="org.medai.medai_driver.alarm"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

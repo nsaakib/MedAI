@@ -171,7 +171,11 @@ Phone test on the Samsung A52 (on silent), 2026-12-06:
 
 - The new trip screen, map, steps, finish screen and "back on duty" worked. The phone sent its location during the trip, and position sharing resumed after going back on duty.
 - With the phone locked, an offer was posted on the alarm channel with the repeat flag, and the owner confirmed that the alert works. The offer was accepted on the new countdown screen and completed.
-- **Not working:** the screen does not stay on while the offer rings. It went dark again within about 13 seconds. Android 14 ignores the old "turn the screen on" wake lock for an app in the background. Possible fix, if wanted: a small alarm screen over the lock screen, like an incoming call, showing only "New ambulance offer", the countdown and an "unlock to view" button.
+- The screen did not stay on while the offer rang: it went dark again within about 13 seconds, because Android 14 ignores the old "turn the screen on" wake lock for an app in the background.
+
+Owner's decision on 2026-12-06: add a **lock-screen alarm screen**, like an incoming call. A small native screen (`OfferAlarmActivity`) is shown over the lock screen. It has only "New ambulance offer", a countdown and an "unlock to view" button that asks for the PIN, then opens the app. The app itself still never opens over the lock screen. The offer notification is now posted natively, so that its full-screen part opens this screen. The ring stops when the driver has had the offer open in the app for 2 seconds, or when it is answered, expires or goes to someone else.
+
+Re-test on the same phone (locked, on silent), 2026-12-06: the phone woke 3 seconds after the operator reserved the ambulance and showed the alarm screen. The screen stayed on. The owner unlocked it, the app opened on the offer, and the offer was accepted; live tracking started. After accepting, only the location-sharing notification remained.
 
 ## Free now, or needs funding
 

@@ -263,18 +263,35 @@ class OfferView extends StatefulWidget {
   State<OfferView> createState() => _OfferViewState();
 }
 
-class _OfferViewState extends State<OfferView> {
+class _OfferViewState extends State<OfferView> with WidgetsBindingObserver {
   late final Timer tick = Timer.periodic(const Duration(seconds: 1), (_) => setState(() {}));
+  Timer? _hush;
 
   @override
   void initState() {
     super.initState();
     tick;
+    WidgetsBinding.instance.addObserver(this);
+    _seen(WidgetsBinding.instance.lifecycleState);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) => _seen(state);
+
+  // Once the driver has the offer on screen in the app for a moment, the ring stops (the owner's
+  // decision: it rings until the offer is opened, answered or expires).
+  void _seen(AppLifecycleState? state) {
+    _hush?.cancel();
+    if (state == AppLifecycleState.resumed) {
+      _hush = Timer(const Duration(seconds: 2), () => widget.service.silenceOffer(widget.job));
+    }
   }
 
   @override
   void dispose() {
     tick.cancel();
+    _hush?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 

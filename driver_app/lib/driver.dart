@@ -254,45 +254,73 @@ class DriverService extends ChangeNotifier {
       // Ring for the offer's own window (deadline minus the moment it was offered), so no clock sync is needed.
       final window = ((j['deadline'] as num? ?? 0) - (j['updated'] as num? ?? 0)).toInt().clamp(30, 600);
       _ringing.add(id);
-      _notes.show(
-        id.hashCode & 0x7fffffff,
-        english ? 'New ambulance offer' : 'নতুন অ্যাম্বুলেন্স অফার',
-        english ? 'Open the app to accept or reject.' : 'অ্যাপ খুলে গ্রহণ বা প্রত্যাখ্যান করুন।',
+      _ring(id, window);
+    }
+    // Accepted, rejected, expired or given to someone else: stop ringing at once.
+    final ended = _ringing.difference(waiting);
+    for (final id in ended) {
+      _silence(id);
+    }
+    _ringing.removeAll(ended);
+  }
+
+  /// Rings like an alarm (also on silent) and wakes a locked phone with a small alarm screen that
+  /// shows no patient details. Falls back to a plain notification if the native side is missing.
+  Future<void> _ring(String id, int window) async {
+    final t = english
+        ? {
+            'title': 'New ambulance offer', 'body': 'Open the app to accept or reject.',
+            'lockedBody': 'Unlock to see the offer and accept or reject it.', 'unlock': 'Unlock to view',
+            'secondsLeft': 'seconds left', 'channel': 'Ambulance offers',
+            'channelDescription': 'Rings like an alarm, even on silent, until the offer is answered or expires.',
+          }
+        : {
+            'title': 'নতুন অ্যাম্বুলেন্স অফার', 'body': 'অ্যাপ খুলে গ্রহণ বা প্রত্যাখ্যান করুন।',
+            'lockedBody': 'আনলক করে অফার দেখুন এবং গ্রহণ বা প্রত্যাখ্যান করুন।', 'unlock': 'আনলক করে দেখুন',
+            'secondsLeft': 'সেকেন্ড বাকি', 'channel': 'অ্যাম্বুলেন্স অফার',
+            'channelDescription': 'সাইলেন্ট মোডেও অ্যালার্মের মতো বাজে, অফারের উত্তর না দেওয়া বা সময় শেষ না হওয়া পর্যন্ত।',
+          };
+    try {
+      await _screen.invokeMethod('showOffer', {'id': _noteId(id), 'seconds': window, 'text': t});
+    } catch (_) {
+      await _notes.show(
+        _noteId(id),
+        t['title'],
+        t['body'],
         NotificationDetails(
-          android: AndroidNotificationDetails(offerChannel, english ? 'Ambulance offers' : 'অ্যাম্বুলেন্স অফার',
-              channelDescription: english
-                  ? 'Rings like an alarm, even on silent, until the offer is answered or expires.'
-                  : 'সাইলেন্ট মোডেও অ্যালার্মের মতো বাজে, অফারের উত্তর না দেওয়া বা সময় শেষ না হওয়া পর্যন্ত।',
+          android: AndroidNotificationDetails(offerChannel, t['channel']!,
+              channelDescription: t['channelDescription'],
               importance: Importance.max,
               priority: Priority.max,
               category: AndroidNotificationCategory.call,
-              // Wake a locked phone and show the alert on the lock screen; the offer details stay behind the PIN.
               fullScreenIntent: true,
               visibility: NotificationVisibility.public,
-              // Owner's decision 2026-12-06: the alarm stream rings even when the phone is on silent.
               audioAttributesUsage: AudioAttributesUsage.alarm,
               sound: const UriAndroidNotificationSound('content://settings/system/alarm_alert'),
               playSound: true,
               enableVibration: true,
               vibrationPattern: Int64List.fromList([0, 800, 400, 800, 400, 800]),
-              // FLAG_INSISTENT: repeat the sound and vibration until cancelled.
               additionalFlags: Int32List.fromList([4]),
               timeoutAfter: window * 1000,
               ongoing: true,
-              autoCancel: true,
-              ticker: 'Med.ai'),
+              autoCancel: true),
         ),
       );
-      // Keep the (still locked) screen lit while it rings, so the driver sees it.
-      _screen.invokeMethod('wake', {'seconds': window}).catchError((_) => null);
     }
-    // Accepted, rejected, expired or given to someone else: stop ringing at once.
-    final ended = _ringing.difference(waiting);
-    for (final id in ended) {
-      _notes.cancel(id.hashCode & 0x7fffffff);
-    }
-    _ringing.removeAll(ended);
-    if (ended.isNotEmpty && _ringing.isEmpty) _screen.invokeMethod('release').catchError((_) => null);
+  }
+
+  int _noteId(String id) => id.hashCode & 0x7fffffff;
+
+  /// Stops the ring and closes the alarm screen.
+  void _silence(String id) {
+    _screen.invokeMethod('cancelOffer', {'id': _noteId(id)}).catchError((_) => null);
+    _notes.cancel(_noteId(id));
+  }
+
+  /// The driver has the offer open in the app: the alarm has done its job.
+  void silenceOffer(Map<String, dynamic> job) {
+    final id = job['assignment']?['id'] as String?;
+    if (id != null) _silence(id);
   }
 
   Future<void> setDuty(bool on) async {
@@ -437,7 +465,7 @@ class DriverService extends ChangeNotifier {
         justFinished = true;
       }
       if (action == 'accept' || action == 'reject') {
-        _notes.cancel(job['assignment']['id'].hashCode & 0x7fffffff);
+        silenceOffer(job);
       }
       if (action == 'accept') {
         _lastTripSend = null;

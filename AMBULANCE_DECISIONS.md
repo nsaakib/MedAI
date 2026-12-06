@@ -192,7 +192,7 @@ The owner chose the recommended plan on 2026-12-06:
 | Data retention | **90 days.** A live GPS fix is deleted when the trip ends. Trip records (times, status, partner) and their events are deleted 90 days after the trip ends. |
 | Free safety work | Encrypted daily backups with a tested restore, uptime monitoring, a privacy policy and data retention, a security review, Bangla onboarding guides, and fixing the 10 failing tests in other features. |
 
-### Phase 8 work done (2026-12-06, not yet committed)
+### Phase 8 work done (2026-12-06, commit 9e2c312)
 
 - **Retention:** `purge_old_trips` in the dispatch module, run hourly by the worker. Tested.
 - **Backups:** `backend/tools/backup.py`, encrypted with a separate backup key and verified after writing; restore only into a new folder. Tested on a copy of the sandbox: 30 of 30 organization records opened with the original key.

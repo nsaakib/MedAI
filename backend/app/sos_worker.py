@@ -8,16 +8,23 @@ from urllib.parse import urlsplit
 import httpx
 
 from .core import now, uid
-from .sos_dispatch import enabled, event, expire, init
+from .sos_dispatch import enabled, event, expire, init, purge_old_trips
 from .sos_push import push_once
 
 
+_last_purge=0
+
+
 def run_once(store, send=None, *, sandbox=False):
+    global _last_purge
     live=not sandbox and enabled()
     t=now()
     with store.db() as db:
         db.execute('BEGIN IMMEDIATE')
         expire(db, store, sandbox or live)
+        if t-_last_purge>=3600:  # 90-day retention, checked once an hour
+            purge_old_trips(db, t)
+            _last_purge=t
         db.execute('DELETE FROM sos_gps WHERE recorded<?',(t-180,))
         db.execute("UPDATE sos_outbox SET state='failed',lease=NULL WHERE state IN ('queued','leased') AND tries>=4 AND ready<=?",(t,))
         row=db.execute("""SELECT o.* FROM sos_outbox o JOIN sos_assignments a ON a.id=o.id

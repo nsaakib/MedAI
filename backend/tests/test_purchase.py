@@ -428,7 +428,21 @@ def test_resolver_finds_owned_quote_without_link_input(system):
     assert c.post('/api/market/resolve', headers=h, json={
         'name': 'Different Brand', 'strength': '500mg', 'form': 'Tablet',
     }).status_code == 409
+    # The same listing found twice is one product, not an ambiguity.
     app.state.market.search = lambda query: [{'source_url': URL}, {'source_url': URL}]
+    assert c.post('/api/market/resolve', headers=h, json={
+        'name': 'Test Brand', 'strength': '500mg', 'form': 'Tablet',
+    }).status_code == 200
+    # Two different products that both match exactly: no substitute is chosen.
+    other = URL.replace('/42/', '/77/')
+    real_quote = app.state.market.quote
+    def quote_either(url):
+        found = dict(real_quote(URL))
+        if url == other:
+            found.update(product_id='77', variant_id='78', source_url=other)
+        return found
+    app.state.market.quote = quote_either
+    app.state.market.search = lambda query: [{'source_url': URL}, {'source_url': other}]
     assert c.post('/api/market/resolve', headers=h, json={
         'name': 'Test Brand', 'strength': '500mg', 'form': 'Tablet',
     }).status_code == 409

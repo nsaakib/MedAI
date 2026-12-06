@@ -12,7 +12,8 @@ from test_api import register
 
 def test_detection_does_not_guess_doctor_or_multi_test_type():
     found = detect_report("CBC\nHbA1c\nSigned by: Dr. Signer\nDate of birth: 2020-01-01")
-    assert found["report_type"] is None
+    # Several tests on one sheet are labelled "multiple", never one guessed test.
+    assert found["report_type"] == "multiple"
     assert found["requested_by"] is None
     assert found["report_date"] is None
     found = detect_report("Test name: TSH\nReferred by: Dr. Sample\nReport date: 2026-11-12")
@@ -41,7 +42,7 @@ def test_edit_persists_is_owner_only_and_keeps_source(tmp_path):
         source = image_bytes(Image.new("RGB", (100, 100), "white"))
         upload = upload_report(client, owner, source)
         assert upload.status_code == 201
-        assert upload.json()["report_title"] == "Untitled report"
+        assert upload.json()["report_title"] == "Medical report"
         path = "/api/documents/" + upload.json()["id"]
         original = client.get(path, headers=owner).content
         fields = {"report_type": "cbc", "requested_by": "Dr. Private Sample", "report_date": "2026-11-12"}

@@ -212,6 +212,34 @@ def event(db, actor, target, action):
                (target,actor,action,now()))
 
 
+RETENTION_DAYS = 90  # Owner's decision 2026-12-06.
+
+
+def purge_old_trips(db, at=None):
+    """Delete trips that ended more than 90 days ago, with everything linked to them.
+
+    A live GPS fix is already removed when the trip ends (release) and after 3 minutes
+    without a signal. Driver duty and location events go after 90 days too.
+    Returns the number of trips deleted.
+    """
+    cutoff=(at or now())-RETENTION_DAYS*86400
+    old=[r['id'] for r in db.execute(
+        f'SELECT id FROM sos_requests WHERE updated<? AND status NOT IN {ACTIVE}',(cutoff,))]
+    for i in range(0,len(old),200):
+        part=old[i:i+200]
+        marks=','.join('?'*len(part))
+        attempts=f'SELECT id FROM sos_assignments WHERE request_id IN ({marks})'
+        for table in ('sos_offer_hint','sos_outbox','sos_push_jobs'):
+            db.execute(f'DELETE FROM {table} WHERE id IN ({attempts})',part)
+        for table in ('sos_assignments','sos_routing_reason','sos_skipped_partners'):
+            db.execute(f'DELETE FROM {table} WHERE request_id IN ({marks})',part)
+        db.execute(f'DELETE FROM sos_events WHERE target IN ({marks})',part)
+        db.execute(f'DELETE FROM sos_requests WHERE id IN ({marks})',part)
+    db.execute("""DELETE FROM sos_events WHERE created<? AND
+                  (action LIKE 'fleet.%' OR action LIKE 'driver.availability%')""",(cutoff,))
+    return len(old)
+
+
 def after_own_trip(db, vehicle_id):
     """True when the vehicle is busy because its last trip was completed, not because an operator set it."""
     trip=db.execute("SELECT updated FROM sos_assignments WHERE vehicle_id=? AND status='completed' ORDER BY updated DESC LIMIT 1",(vehicle_id,)).fetchone()
@@ -564,6 +592,15 @@ def register_sos(app, store, auth):
     @app.get('/sos/portal.css',include_in_schema=False)
     def css():
         return FileResponse(WEB/'portal.css', media_type='text/css')
+
+    @app.get('/sos/privacy',include_in_schema=False)
+    def privacy():
+        return FileResponse(WEB/'privacy.html',headers={
+            'Content-Security-Policy':"default-src 'none'; style-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'"})
+
+    @app.get('/sos/privacy.css',include_in_schema=False)
+    def privacy_css():
+        return FileResponse(WEB/'privacy.css', media_type='text/css')
 
     FONTS={'Inter.ttf','NotoSansBengali.ttf'}
 

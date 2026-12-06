@@ -6,7 +6,7 @@ const get = id => document.getElementById(id);
 /* ---------- Language (Bangla first) ---------- */
 const TEXT = {
   bn: {
-    skip:'মূল অংশে যান', brandSub:'অ্যাম্বুলেন্স পার্টনার পোর্টাল', call999:'৯৯৯-এ কল করুন',
+    skip:'মূল অংশে যান', brandSub:'অ্যাম্বুলেন্স পার্টনার পোর্টাল', call999:'৯৯৯-এ কল করুন', privacy:'গোপনীয়তা নীতি',
     signInTitle:'কর্মী ও চালকের সাইন-ইন', signInHelp:'অপারেটর ইমেইল দিয়ে, চালক মোবাইল নম্বর দিয়ে সাইন-ইন করবেন।',
     loginId:'ইমেইল বা মোবাইল নম্বর', password:'পাসওয়ার্ড', signIn:'সাইন-ইন', registerOrg:'নতুন প্রতিষ্ঠান নিবন্ধন',
     signupTitle:'পার্টনার প্রতিষ্ঠান নিবন্ধন', signupHelp:'জরুরি অনুরোধ পাওয়ার আগে Med.ai প্রতিটি প্রতিষ্ঠান যাচাই করে।',
@@ -105,7 +105,7 @@ const TEXT = {
       manual:'চালককে নিজে ফোন করুন',submitted_to_gateway:'SMS গেটওয়েতে পাঠানো (পৌঁছানো নিশ্চিত নয়)'},
   },
   en: {
-    skip:'Skip to content', brandSub:'Ambulance partner portal', call999:'Call 999',
+    skip:'Skip to content', brandSub:'Ambulance partner portal', call999:'Call 999', privacy:'Privacy policy',
     signInTitle:'Staff and driver sign-in', signInHelp:'Operators use their email. Drivers use their mobile number.',
     loginId:'Email or mobile number', password:'Password', signIn:'Sign in', registerOrg:'Register an organization',
     signupTitle:'Register a partner organization', signupHelp:'Med.ai verifies every organization before it can receive emergencies.',

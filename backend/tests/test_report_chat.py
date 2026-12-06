@@ -3,7 +3,7 @@ import httpx
 from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 from app.main import create_app
-from app import report_chat
+from app import report_chat, report_rag
 from test_api import register
 
 
@@ -60,48 +60,70 @@ def test_scope_persistence_consent_and_idempotency(tmp_path, monkeypatch):
         assert len(c.get('/api/documents', headers=headers).json()) == 1
 
 
-def test_missing_configuration_and_no_fake_reply(tmp_path, monkeypatch):
-    monkeypatch.delenv('GROQ_API_KEY', raising=False)
+def no_provider(monkeypatch):
+    for name in ('GROQ_API_KEY', 'MEDAI_REPORT_PROVIDER', 'MEDAI_AI_PROVIDER'):
+        monkeypatch.delenv(name, raising=False)
+
+
+def reply(status, **kw):
+    return httpx.Response(status, request=httpx.Request('POST', report_rag.GROQ_URL), **kw)
+
+
+def groq(monkeypatch, key='secret-test-key'):
+    no_provider(monkeypatch)
+    monkeypatch.setenv('MEDAI_REPORT_PROVIDER', 'groq')
+    monkeypatch.setenv('GROQ_API_KEY', key)
+
+
+def test_missing_configuration_shows_report_details_not_a_fake_reply(tmp_path, monkeypatch):
+    # Without an AI provider the chat still works, but only shows the report's own text
+    # with a setup note. It never invents an AI explanation.
+    no_provider(monkeypatch)
     with TestClient(create_app(tmp_path, Fernet.generate_key(), False)) as c:
         h, _ = register(c)
-        assert not c.get('/api/report-chat', headers=h).json()['configured']
-        assert c.post('/api/report-chat', headers=h, json=body()).status_code == 503
-        assert c.get('/api/report-chat', headers=h).json()['turns'] == []
+        with c.app.state.store.db() as db:
+            owner = db.execute('SELECT id FROM users').fetchone()['id']
+        seed(c.app.state.store, owner, 'report-1', 'Hemoglobin 12 g/dL')
+        state = c.get('/api/report-chat', headers=h).json()
+        assert state['rag']['generation_configured'] is False and state['turns'] == []
+        answer = c.post('/api/report-chat', headers=h, json=body(document_ids=['report-1'])).json()['answer']
+        assert 'GROQ_API_KEY' in answer and 'Hemoglobin 12' in answer
 
 
-@pytest.mark.parametrize('status,expected', [(429,429),(401,503),(500,502)])
+@pytest.mark.parametrize('status,expected', [(429,429),(401,503),(500,503)])
 def test_provider_error_does_not_expose_payload(monkeypatch, status, expected):
-    monkeypatch.setenv('GROQ_API_KEY', 'secret-test-key')
-    monkeypatch.setattr(httpx, 'post', lambda *a, **kw: httpx.Response(status, text='secret-test-key'))
-    with pytest.raises(report_chat.HTTPException) as error:
-        report_chat.generate([])
+    groq(monkeypatch)
+    monkeypatch.setattr(httpx, 'post', lambda *a, **kw: reply(status, text='secret-test-key'))
+    with pytest.raises(report_rag.HTTPException) as error:
+        report_rag.complete([])
     assert error.value.status_code == expected
     assert 'secret-test-key' not in error.value.detail
 
 
 def test_provider_timeout_and_malformed(monkeypatch):
-    monkeypatch.setenv('GROQ_API_KEY', 'test-key')
+    groq(monkeypatch, 'test-key')
     def timeout(*a, **kw):
         raise httpx.ReadTimeout('private')
     monkeypatch.setattr(httpx, 'post', timeout)
-    with pytest.raises(report_chat.HTTPException) as e:
-        report_chat.generate([])
-    assert e.value.status_code == 504
-    monkeypatch.setattr(httpx, 'post', lambda *a, **kw: httpx.Response(200, json={'choices':[]}))
-    with pytest.raises(report_chat.HTTPException) as e:
-        report_chat.generate([])
-    assert e.value.status_code == 502
+    with pytest.raises(report_rag.HTTPException) as e:
+        report_rag.complete([])
+    assert e.value.status_code == 503 and 'private' not in e.value.detail
+    monkeypatch.setattr(httpx, 'post', lambda *a, **kw: reply(200, json={'choices': []}))
+    with pytest.raises(report_rag.HTTPException) as e:
+        report_rag.complete([])
+    assert e.value.status_code == 503
 
 
 def test_provider_success_request_contract(monkeypatch):
-    monkeypatch.setenv('GROQ_API_KEY', 'test-key')
+    groq(monkeypatch, 'test-key')
     def provider(url, **kw):
         assert url == 'https://api.groq.com/openai/v1/chat/completions'
         assert kw['headers']['Authorization'] == 'Bearer test-key'
-        assert kw['timeout'] == 20
-        return httpx.Response(200, json={'choices':[{'message':{'content':'Explanation'}}]})
+        assert kw['follow_redirects'] is False and kw['timeout'] <= 65
+        assert kw['json']['messages'] == [{'role':'user','content':'Hi'}]
+        return reply(200, json={'choices':[{'message':{'content':'Explanation'}}]})
     monkeypatch.setattr(httpx, 'post', provider)
-    assert report_chat.generate([{'role':'user','content':'Hi'}]) == 'Explanation'
+    assert report_rag.complete([{'role':'user','content':'Hi'}]) == 'Explanation'
 
 
 @pytest.mark.parametrize('question,expected', [
@@ -121,18 +143,15 @@ def test_explicit_language_override():
     assert report_chat.reply_language('আমার রিপোর্ট', 'en') == 'en'
 
 
-def test_bangla_retry_and_failure(monkeypatch):
-    replies = iter(['This is English.', 'আপনার রিপোর্টে রক্তের পরীক্ষার ফল আছে [R1]।'])
+def test_language_rule_is_added_once_without_retry(monkeypatch):
+    # Values, units and citations stay Latin inside a Bengali answer, so the answer
+    # is not rejected or retried by a script-ratio check.
     calls = []
     def fake(messages):
         calls.append(messages)
-        return next(replies)
+        return 'Hemoglobin 12 g/dL [R1]'
     monkeypatch.setattr(report_chat, 'generate', fake)
-    result = report_chat.answer_in_language([{'role':'system','content':'Medical report assistant'}], 'bn')
-    assert 'রিপোর্টে' in result
-    assert len(calls) == 2
-    assert 'Bengali script' in calls[0][0]['content']
-    monkeypatch.setattr(report_chat, 'generate', lambda messages: 'Only English returned')
-    with pytest.raises(report_chat.HTTPException) as e:
-        report_chat.answer_in_language([{'role':'system','content':'Assistant'}], 'bn')
-    assert e.value.status_code == 502
+    system = [{'role':'system','content':'Medical report assistant'}]
+    assert report_chat.answer_in_language(system, 'bn') == 'Hemoglobin 12 g/dL [R1]'
+    assert len(calls) == 1 and 'Bengali script' in calls[0][0]['content']
+    assert system[0]['content'] == 'Medical report assistant'  # caller's messages unchanged

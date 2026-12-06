@@ -209,3 +209,6 @@ fieldset.panel-plain legend {padding:0 6px;color:var(--muted);font-weight:650;fo
   dl.facts dt {margin-top:6px}
 }
 @media (prefers-reduced-motion:reduce) {* {transition:none!important;animation:none!important}}
+
+.privacy-link {text-align:center;margin:6px 0 0;font-size:14px}
+.privacy-link a {color:inherit}

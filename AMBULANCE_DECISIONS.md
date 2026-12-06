@@ -177,6 +177,41 @@ Owner's decision on 2026-12-06: add a **lock-screen alarm screen**, like an inco
 
 Re-test on the same phone (locked, on silent), 2026-12-06: the phone woke 3 seconds after the operator reserved the ambulance and showed the alarm screen. The screen stayed on. The owner unlocked it, the app opened on the offer, and the offer was accepted; live tracking started. After accepting, only the location-sharing notification remained.
 
+## Phase 8 (approved 2026-12-06, in progress): production readiness
+
+The owner chose the recommended plan on 2026-12-06:
+
+| Topic | Decision |
+|---|---|
+| Hosting | A ৳0 pilot: an Oracle Cloud "Always Free" server if the owner agrees to its card check (the owner signs up personally; Claude never enters card details), otherwise the owner's PC behind a free Cloudflare Tunnel. A paid server only with the owner's approval. |
+| Address and HTTPS | The fixed `*.ts.net` HTTPS address that Tailscale Funnel gives, with its certificate. An own domain comes later, when funded. |
+| Driver app | Sideloaded APK for now. Play Store ($25) when funded. |
+| Maps and routing | OSRM on the pilot PC (WSL), as now. OpenStreetMap tiles within their usage policy for the pilot only. |
+| SMS and OTP | Not yet. Accounts, operator phone calls and Web Push as now. |
+| Hosting, confirmed | The owner has no card, so Oracle is out. Render's free tier was considered on 2026-12-06 and rejected: it sleeps after 15 minutes idle (about a minute to wake), its disk is wiped on restart or redeploy (the SQLite store would be lost), and OSRM does not fit its memory. On 2026-12-06 the owner chose **the owner's PC behind Tailscale Funnel**: free sign-in with Google or GitHub, no card, a fixed HTTPS address. The PC must stay on and online while the pilot runs. The owner signs up personally. |
+| Data retention | **90 days.** A live GPS fix is deleted when the trip ends. Trip records (times, status, partner) and their events are deleted 90 days after the trip ends. |
+| Free safety work | Encrypted daily backups with a tested restore, uptime monitoring, a privacy policy and data retention, a security review, Bangla onboarding guides, and fixing the 10 failing tests in other features. |
+
+### Phase 8 work done (2026-12-06, not yet committed)
+
+- **Retention:** `purge_old_trips` in the dispatch module, run hourly by the worker. Tested.
+- **Backups:** `backend/tools/backup.py`, encrypted with a separate backup key and verified after writing; restore only into a new folder. Tested on a copy of the sandbox: 30 of 30 organization records opened with the original key.
+- **Pilot server:** `app/pilot_server.py` plus `START_AMBULANCE_PILOT.ps1`. Ambulance routes only, its own settings and data, `127.0.0.1:8020`, proxy headers trusted from `127.0.0.1` only.
+- **Security review findings:**
+  - Behind Funnel all traffic comes from `127.0.0.1`, so without proxy headers the 10-per-minute login limit would be shared by every user. Fixed with uvicorn proxy headers and verified: one address is blocked after 10 tries, another is not.
+  - Live dispatch refuses plain HTTP. Verified through the proxy.
+  - OCR scanning is not switched off by `MEDAI_OCR_ENABLED`, and report uploads have no per-user count limit. Both are kept off the internet by the pilot's route filter; the main app code is unchanged.
+  - The dev `.env` (with an AI key) is not read by the pilot. Verified: provider "off".
+- **Privacy:** a Bangla and English policy at `/sos/privacy`, linked from the portal sign-in. It needs the owner's contact details before go-live.
+- **Onboarding:** Bangla guides in `ambulance_guides/`.
+- **Failing tests:** all 10 were out-of-date tests, not broken code. The app had been redesigned after they were written:
+  - Report chat now falls back to the report's own text instead of returning an error.
+  - Multi-test reports are labelled "multiple".
+  - The default title is "Medical report".
+  - The same listing found twice is one product.
+
+  The tests were updated to the current behaviour, and an ambiguity test with two different products was added. Full backend suite: 257 passed, 2 skipped.
+
 ## Free now, or needs funding
 
 | Works at ৳0 | Needs funding or free hosting later |

@@ -1,0 +1,11 @@
+@font-face{font-family:"Noto Sans Bengali";src:url(/sos/fonts/NotoSansBengali.ttf)}
+@font-face{font-family:Inter;src:url(/sos/fonts/Inter.ttf)}
+body{margin:0;background:#12181D;color:#EEF3F1;font:16px/1.65 Inter,"Noto Sans Bengali",system-ui,sans-serif}
+main{max-width:720px;margin:0 auto;padding:32px 20px 64px}
+h1{color:#1FBF86;font-size:28px;margin:8px 0}
+h2{font-size:19px;margin:28px 0 8px}
+ul{padding-left:22px}li{margin:6px 0}
+.pilot{display:inline-block;background:#163A2E;color:#1FBF86;border-radius:999px;padding:2px 12px;font-size:13px}
+.updated{color:#9FB0AA;font-size:14px}
+.contact{color:#F2B441}
+hr{border:0;border-top:1px solid #2A343B;margin:40px 0}

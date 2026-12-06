@@ -67,6 +67,38 @@ For a real deployment, use the HTTPS address of the backend instead. Any other p
 
 On the phone: allow location and notifications, allow **Full screen notifications** (the app opens that page the first time the driver goes on duty), and set Battery to **Unrestricted** (Settings → Apps → Med.ai Driver → Battery). After reconnecting the USB cable, run the `adb reverse` line again, or the app shows "Cannot reach the server". The driver signs in with their phone number and the password the operator gave them.
 
+## Pilot on this PC (Tailscale Funnel, ৳0)
+
+The owner's choice on 2026-12-06: the pilot runs on this PC, and the internet reaches it through Tailscale Funnel (no card, fixed HTTPS address). The PC must stay on and online while the pilot runs.
+
+**What is exposed.** The pilot server ([backend/app/pilot_server.py](backend/app/pilot_server.py)) serves only sign-in, the app's own sync, the ambulance API, the partner portal and `/sos/privacy`. Everything else returns 404: uploads, OCR, report AI, price lookup and the documents admin. It reads only `backend/.env.pilot`, never the development `.env`, and keeps its data in `backend/pilot-data`, apart from the dev data and the sandbox.
+
+**First time:**
+
+1. Create the settings file and new keys:
+   ```powershell
+   cd D:\med_ai_flutterackend
+   .\.venv\Scripts\python.exe tools\pilot_setup.py
+   ```
+   Write the two printed keys down and keep them OFF this PC. Without `MEDAI_ENCRYPTION_KEY` the pilot data cannot be read, and without `MEDAI_BACKUP_KEY` no backup can be opened.
+2. Fill in the contact line in [backend/app/sos_web/privacy.html](backend/app/sos_web/privacy.html).
+3. Build the driver app with the pilot address, for example `flutter build apk --release --dart-define=API_BASE_URL=https://<name>.ts.net`. The patient app takes the same `--dart-define`.
+
+**Each time:**
+
+1. Run [START_AMBULANCE_PILOT.ps1](START_AMBULANCE_PILOT.ps1) and keep its window open. It starts local OSRM, then the server on `127.0.0.1:8020`.
+2. Turn the public address on: `tailscale funnel --bg --https=443 http://127.0.0.1:8020`.
+3. Check it from a phone on mobile data: `https://<name>.ts.net/sos/privacy`.
+4. To take the pilot off the internet: `tailscale funnel --https=443 off`.
+
+**Backups.** [BACKUP_AMBULANCE_PILOT.ps1](BACKUP_AMBULANCE_PILOT.ps1) writes an encrypted backup to `backend\pilot-backups`, opens it again to verify it, and keeps the last 14. Schedule it daily in Windows Task Scheduler. Regularly copy the folder off this PC, to a USB drive or your Google Drive folder. To check a backup: `python toolsackup.py verify <file>`. To restore: stop the server, run `python toolsackup.py restore <file> --to <new empty folder>`, then point `MEDAI_DATA_DIR` in `.env.pilot` at that folder. A restore never overwrites the live folder.
+
+**Data retention.** The worker deletes trips 90 days after they end, with their assignments, alerts and history, plus driver duty and location events older than 90 days. It runs about once an hour. The live GPS fix is already removed at trip end and after 3 minutes without a signal.
+
+**Uptime monitoring.** Use a free external monitor (for example UptimeRobot) on `https://<name>.ts.net/health` every 5 minutes, with alerts to the owner's email or phone app. The owner signs up personally. Check the free plan's current terms, including any commercial-use limits, before relying on it. A monitor on this same PC is useless when the PC is down.
+
+**Onboarding.** Bangla guides for partners: [operators](ambulance_guides/OPERATOR_GUIDE_BN.md) and [drivers](ambulance_guides/DRIVER_GUIDE_BN.md).
+
 ## Local road routing (free, development only)
 
 Road distance and arrival time come from OSRM running on this PC in WSL Ubuntu, using OpenStreetMap Bangladesh data. [backend/tools/osrm_local.sh](backend/tools/osrm_local.sh) installs it, prepares the map and starts it. Close Chrome before `setup`. WSL is capped in `%USERPROFILE%\.wslconfig` at 3 GB of RAM.

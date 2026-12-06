@@ -213,3 +213,32 @@ def test_offer_shows_only_a_rounded_straight_line_distance(tmp_path):
     assert c.post(p[3] + '/' + attempt, headers=p[1], json={'action': 'accept'}).status_code == 200
     accepted = c.get(p[3], headers=p[1]).json()[0]
     assert 'offer' not in accepted and accepted['patient']['lat'] == 23.78
+
+
+def test_finished_trips_are_deleted_after_90_days(tmp_path):
+    from app.sos_dispatch import purge_old_trips
+    app, c = client_for(tmp_path)
+    p = partner(c, 'retention_center')
+    patient = account(c, 'retention_patient')
+    old = request(c, patient, 'retention_trip_01')
+    held = c.post(p[2] + '/requests/' + old['id'] + '/assign', headers=p[0], json={}).json()
+    job = p[3] + '/' + held['assignment']['id']
+    for action in ('accept', 'en_route', 'arrived', 'complete'):
+        assert c.post(job, headers=p[1], json={'action': action}).status_code == 200
+    assert c.post(f'/api/sos/driver/{p[5]}/duty', headers=p[1], json={'on': True}).status_code == 200
+    fresh = request(c, patient, 'retention_trip_02')
+    day = 86400
+    with app.state.store.db() as db:
+        # The finished trip ended 91 days ago; the new one is still active.
+        db.execute('UPDATE sos_requests SET updated=updated-? WHERE id=?', (91 * day, old['id']))
+        db.execute('UPDATE sos_events SET created=created-? WHERE target<>?', (91 * day, fresh['id']))
+        assert db.execute('SELECT COUNT(*) FROM sos_gps').fetchone()[0] == 0  # removed at trip end
+        assert purge_old_trips(db) == 1
+        assert purge_old_trips(db) == 0
+        left = [r['id'] for r in db.execute('SELECT id FROM sos_requests')]
+        assert left == [fresh['id']]
+        assert not db.execute('SELECT 1 FROM sos_assignments WHERE request_id=?', (old['id'],)).fetchone()
+        assert not db.execute('SELECT 1 FROM sos_events WHERE target=?', (old['id'],)).fetchone()
+        assert not db.execute("SELECT 1 FROM sos_events WHERE action LIKE 'fleet.%'").fetchone()
+        # Organization and account audit events are kept.
+        assert db.execute("SELECT 1 FROM sos_events WHERE action NOT LIKE 'fleet.%'").fetchone()

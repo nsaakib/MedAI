@@ -101,3 +101,6 @@ coverage/
 *.bin
 *.joblib
 
+# Ambulance pilot data, settings and backups (private)
+/backend/pilot-data/
+/backend/pilot-backups/

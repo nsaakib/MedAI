@@ -53,6 +53,10 @@ CREATE UNIQUE INDEX IF NOT EXISTS sos_one_assignment ON sos_assignments(request_
 CREATE INDEX IF NOT EXISTS sos_driver_queue ON sos_assignments(driver_id,active);
 CREATE TABLE IF NOT EXISTS sos_gps(
  vehicle_id TEXT PRIMARY KEY REFERENCES sos_vehicles(id), recorded INTEGER NOT NULL, payload BLOB NOT NULL);
+-- Rounded straight-line distance from the ambulance to the pickup at the moment of the offer.
+-- The driver sees only this number before accepting, never the pickup itself.
+CREATE TABLE IF NOT EXISTS sos_offer_hint(
+ id TEXT PRIMARY KEY REFERENCES sos_assignments(id), km REAL);
 CREATE TABLE IF NOT EXISTS sos_events(
  id INTEGER PRIMARY KEY, target TEXT NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL, created INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS sos_event_target ON sos_events(target,id);
@@ -855,6 +859,12 @@ def register_sos(app, store, auth):
             db.execute('INSERT INTO sos_assignments VALUES(?,?,?,?,?,?,?,?)',
                        (attempt,key,v['id'],v['driver_id'],1,'reserved',now(),now()))
             db.execute("UPDATE sos_vehicles SET status='reserved' WHERE id=?",(v['id'],))
+            fix=db.execute('SELECT recorded,payload FROM sos_gps WHERE vehicle_id=?',(v['id'],)).fetchone()
+            km=None
+            if fix and now()-fix['recorded']<=120:
+                # Rounded to 0.5 km so the offer hints at the distance without revealing the pickup.
+                km=max(0.5,round(distance(need,store.decrypt(fix['payload']))*2)/2)
+            db.execute('INSERT OR REPLACE INTO sos_offer_hint VALUES(?,?)',(attempt,km))
             db.execute('DELETE FROM sos_gps WHERE vehicle_id=?',(v['id'],))
             db.execute("UPDATE sos_requests SET status='awaiting_driver',deadline=?,updated=? WHERE id=?",(now()+driver_wait(),now(),key))
             driver=db.execute("SELECT payload FROM sos_members WHERE org_id=? AND user_id=? AND role='driver'",(org,v['driver_id'])).fetchone()
@@ -932,9 +942,12 @@ def register_sos(app, store, auth):
             for r in rows:
                 item=detail(db,r,'driver')
                 if item['status']=='awaiting_driver':
+                    need=item.pop('patient',None) or {}
                     # Drivers can only access contact, notes and exact location after acceptance.
-                    item.pop('patient',None)
                     item.pop('destination',None)
+                    hint=db.execute('SELECT km FROM sos_offer_hint WHERE id=?',(item['assignment']['id'],)).fetchone()
+                    item['offer']={'straight_km':hint['km'] if hint else None,
+                                   'category':need.get('category'),'equipment':need.get('equipment',[])}
                 result.append(item)
             return result
 

@@ -192,3 +192,24 @@ def test_driver_can_go_back_on_duty_after_finishing_a_trip(tmp_path):
     with app.state.store.db() as db:
         db.execute('UPDATE sos_assignments SET updated=updated-5')
     assert c.post(duty, headers=p[1], json={'on': True}).status_code == 409
+
+
+def test_offer_shows_only_a_rounded_straight_line_distance(tmp_path):
+    _, c = client_for(tmp_path)
+    p = partner(c, 'hint_center')
+    org = p[5]
+    # About 2.2 km north of the sandbox pickup at 23.78, 90.40.
+    fix = {'lat': 23.80, 'lng': 90.40, 'accuracy': 15, 'observed_at': now()}
+    assert c.post(f'/api/sos/driver/{org}/availability-location', headers=p[1], json=fix).status_code == 204
+    patient = account(c, 'hint_patient')
+    trip = request(c, patient, 'hint_trip_0000001')
+    assert c.post(p[2] + '/requests/' + trip['id'] + '/assign', headers=p[0], json={'vehicle_id': p[4]}).status_code == 200
+    offer = c.get(p[3], headers=p[1]).json()[0]
+    assert offer['status'] == 'awaiting_driver'
+    assert offer['offer'] == {'straight_km': 2.0, 'category': 'basic', 'equipment': ['oxygen']}
+    assert 'patient' not in offer and 'destination' not in offer
+    # After accepting, the driver gets the real pickup and the hint is no longer needed.
+    attempt = offer['assignment']['id']
+    assert c.post(p[3] + '/' + attempt, headers=p[1], json={'action': 'accept'}).status_code == 200
+    accepted = c.get(p[3], headers=p[1]).json()[0]
+    assert 'offer' not in accepted and accepted['patient']['lat'] == 23.78

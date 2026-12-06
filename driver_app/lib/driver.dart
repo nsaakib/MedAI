@@ -27,7 +27,14 @@ class DriverService extends ChangeNotifier {
   List<Map<String, dynamic>> jobs = [];
   bool onDuty = false, stale = false, busy = false;
   DateTime? lastSent, updated;
+  /// Server time minus phone time, in seconds, for offer countdowns.
   int clockOffset = 0;
+  /// Map tiles and credit line from the server's configuration.
+  String? tiles, attribution;
+  /// The phone's latest GPS fix, also between sends.
+  Position? here;
+  /// The trip the driver just completed, until they choose what to do next.
+  bool justFinished = false;
 
   Timer? _poll;
   StreamSubscription<Position>? _gps;
@@ -46,6 +53,38 @@ class DriverService extends ChangeNotifier {
   bool get dutyOn => activeTrip != null || const {'available', 'reserved'}.contains(vehicle?['status']);
 
   bool get sharing => _gps != null;
+
+  /// The offer waiting for this driver's answer, if any.
+  Map<String, dynamic>? get offer {
+    for (final j in jobs) {
+      if (j['status'] == 'awaiting_driver') return j;
+    }
+    return null;
+  }
+
+  /// The trip on screen: an active trip, or one the patient asked to cancel.
+  Map<String, dynamic>? get currentTrip {
+    for (final j in jobs) {
+      if (trackingStates.contains(j['status']) || j['status'] == 'cancel_requested') return j;
+    }
+    return null;
+  }
+
+  /// Seconds left to answer an offer, by the server's clock.
+  int secondsLeft(Map<String, dynamic> job) {
+    final deadline = (job['deadline'] as num?)?.toInt() ?? 0;
+    final serverNow = DateTime.now().millisecondsSinceEpoch ~/ 1000 + clockOffset;
+    return (deadline - serverNow).clamp(0, 600);
+  }
+
+  /// The whole answer window of an offer, for the countdown ring.
+  int offerWindow(Map<String, dynamic> job) =>
+      (((job['deadline'] as num?) ?? 0) - ((job['updated'] as num?) ?? 0)).toInt().clamp(30, 600);
+
+  void dismissFinished() {
+    justFinished = false;
+    notifyListeners();
+  }
 
   Map<String, dynamic>? get activeTrip {
     for (final j in jobs) {
@@ -66,6 +105,15 @@ class DriverService extends ChangeNotifier {
     try {
       final config = await api.call('GET', '/sos/config');
       sandbox = config is Map && config['mode'] == 'sandbox';
+      if (config is Map) {
+        final map = config['map'];
+        if (map is Map) {
+          tiles = map['tiles'] as String?;
+          attribution = map['attribution'] as String?;
+        }
+        final serverTime = config['server_time'];
+        if (serverTime is num) clockOffset = serverTime.toInt() - DateTime.now().millisecondsSinceEpoch ~/ 1000;
+      }
     } catch (_) {}
     api.token = _prefs!.getString('token');
     if (api.token == null) {
@@ -248,6 +296,7 @@ class DriverService extends ChangeNotifier {
   }
 
   Future<void> setDuty(bool on) async {
+    justFinished = false;
     busy = true;
     notifyListeners();
     try {
@@ -338,6 +387,7 @@ class DriverService extends ChangeNotifier {
   }
 
   Future<void> _send(Position p) async {
+    here = p;
     if (org == null) return;
     final now = DateTime.now();
     final trip = activeTrip;
@@ -384,6 +434,10 @@ class DriverService extends ChangeNotifier {
         // After a trip the ambulance is busy until the driver turns duty back on.
         await _prefs?.setBool('onDuty', false);
         await _stopGps();
+        justFinished = true;
+      }
+      if (action == 'accept' || action == 'reject') {
+        _notes.cancel(job['assignment']['id'].hashCode & 0x7fffffff);
       }
       if (action == 'accept') {
         _lastTripSend = null;

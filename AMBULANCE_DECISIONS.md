@@ -13,7 +13,7 @@ Decided by the project owner on 2026-12-03. Change an entry only with a new deci
 | GPS | Hybrid. Driver phone GPS first, dedicated vehicle trackers later. |
 | Driver management | Hybrid. PWA/website first, then an Android driver app when needed. Background GPS is the expected reason. |
 | Ambulance UI | Full redesign inspired by ride-hailing apps: Bangla first, large controls, few steps, 999 always reachable. Main navigation and unrelated features stay as they are. |
-| Clinic website | Not started. Needs separate approval. |
+| Clinic website | Paused by the owner on 2026-12-06; only the ambulance part continues. A draft is kept on the branch `draft/clinic-website`. |
 | Patient UI (Phase 1) | Approved by the owner on 2026-12-03 after testing on a Samsung A52. |
 | Requests without an account | Planned for Phase 5: phone OTP verification and abuse protection (rate limits, repeat-number checks). Not built, and OTP is not available, until a real verification service exists. No paid SMS service now. |
 
@@ -109,7 +109,7 @@ Known limits:
 - Push is not reliable on iPhone unless the portal is installed to the home screen.
 - Push delivery is not guaranteed by Google's or the phone's services. That is why the operator's phone call stays the fallback.
 
-## Phase 6 (in testing, not yet approved)
+## Phase 6 (committed as dda10bd; the alarm ring still needs a phone test)
 
 Decisions made by the owner on 2026-12-04:
 
@@ -153,6 +153,25 @@ Known limits:
 - The app is sideloaded, so Android warns when it is installed.
 - Samsung may stop the app in the background. Set its battery use to **Unrestricted**, and don't swipe it away from recent apps.
 - The release APK talks only to HTTPS servers, or to `127.0.0.1` over USB for testing. Field use needs a public HTTPS backend, which is not funded yet.
+
+## Phase 7 (in progress): driver app redesign only
+
+The owner reviewed interactive UI samples on 2026-12-06 ([canvas](https://claude.ai/artifact/SAs8Y7hZ73naYG6NoaFwT3)) and asked for them to be built.
+
+Later the same day the owner **paused the clinic website**: doctor schedules and the other clinic content aren't feasible now, so for now only the ambulance part is kept. The clinic website work (the public page, the portal's Website section, and "this clinic first" routing) is saved on the local branch `draft/clinic-website` (commit `e8a1adc`) and is not part of this branch. Choices made for it before the pause, in case it returns: the address `/clinic/<short-name>`, the clinic asked first, sign-in to a Med.ai account instead of OTP, and the operator editing the content in the portal.
+
+Built (2026-12-06, not yet tested on the phone or approved):
+
+- **Driver app redesign** (`driver_app/lib/views.dart`): a large pulsing duty button; a full-screen offer with a countdown ring that turns amber in the last 20 seconds; the trip on an OpenStreetMap map with the four steps and one big next-step button; a finish screen with "back on duty" or "take a break". Phone setup tips are folded into one panel.
+- **Offer distance**: before accepting, the driver sees only a straight-line distance rounded to 0.5 km, labelled as straight-line, and the type and equipment. The server works it out when the ambulance is reserved and never reveals the pickup itself. During a trip the app shows the straight-line distance to the pickup or hospital, never minutes.
+
+Tests: an offer-distance test in `tests/test_matching.py`; 7 driver app tests (`flutter test`), including the four new screens.
+
+Phone test on the Samsung A52 (on silent), 2026-12-06:
+
+- The new trip screen, map, steps, finish screen and "back on duty" worked. The phone sent its location during the trip, and position sharing resumed after going back on duty.
+- With the phone locked, an offer was posted on the alarm channel with the repeat flag, and the owner confirmed that the alert works. The offer was accepted on the new countdown screen and completed.
+- **Not working:** the screen does not stay on while the offer rings. It went dark again within about 13 seconds. Android 14 ignores the old "turn the screen on" wake lock for an app in the background. Possible fix, if wanted: a small alarm screen over the lock screen, like an incoming call, showing only "New ambulance offer", the countdown and an "unlock to view" button.
 
 ## Free now, or needs funding
 

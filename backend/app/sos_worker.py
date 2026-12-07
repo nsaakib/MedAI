@@ -10,6 +10,7 @@ import httpx
 from .core import now, uid
 from .sos_dispatch import enabled, event, expire, init, purge_old_trips
 from .sos_push import push_once
+from . import sos_autopilot
 
 
 _last_purge=0
@@ -77,6 +78,11 @@ async def serve(store, *, sandbox=False):
         except Exception:
             logging.getLogger(__name__).error('SOS worker iteration failed')
         try:
+            if sandbox or enabled():
+                await asyncio.to_thread(sos_autopilot.run_once, store, sandbox=sandbox)
+        except Exception:
+            logging.getLogger(__name__).error('SOS autopilot iteration failed')
+        try:
             # Free Web Push alerts run in the sandbox and live alike.
             while await asyncio.to_thread(push_once, store):
                 pass
@@ -91,6 +97,8 @@ if __name__=='__main__':
     init(store)
     while True:
         run_once(store)
+        if enabled():
+            sos_autopilot.run_once(store)
         while push_once(store):
             pass
         time.sleep(2)

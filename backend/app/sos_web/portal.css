@@ -212,3 +212,15 @@ fieldset.panel-plain legend {padding:0 6px;color:var(--muted);font-weight:650;fo
 
 .privacy-link {text-align:center;margin:6px 0 0;font-size:14px}
 .privacy-link a {color:inherit}
+
+/* Autopilot */
+.ap-modes {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:10px;margin:6px 0 12px}
+.ap-mode {display:flex;flex-direction:column;gap:4px;text-align:left;background:var(--card2);color:var(--text);border:2px solid var(--line);border-radius:14px;padding:12px 14px;min-height:44px}
+.ap-mode.on {border-color:var(--accent);background:var(--accent-soft)}
+.ap-pills {margin:6px 0}
+.chip-button.on {background:var(--accent);color:var(--accent-ink);border-color:transparent}
+.ap-rules,.ap-human ul {margin:6px 0;padding-left:22px}
+.ap-rules li,.ap-human li {margin:4px 0}
+.ap-human {background:var(--warn-soft);border:1px solid var(--warn);border-radius:12px;padding:4px 14px}
+.ap-banner {display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:var(--accent-soft);border-color:var(--accent-line)}
+.ap-log {margin:8px 0}

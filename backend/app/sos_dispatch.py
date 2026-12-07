@@ -70,6 +70,17 @@ CREATE TABLE IF NOT EXISTS sos_push_subs(
 CREATE INDEX IF NOT EXISTS sos_push_user ON sos_push_subs(user_id,org_id);
 CREATE TABLE IF NOT EXISTS sos_push_jobs(
  id TEXT PRIMARY KEY REFERENCES sos_assignments(id), state TEXT NOT NULL, tries INTEGER NOT NULL, ready INTEGER NOT NULL);
+-- Autopilot (owner's design, 2026-12-06). Rules, not a language model; off by default.
+CREATE TABLE IF NOT EXISTS sos_autopilot(
+ org_id TEXT PRIMARY KEY REFERENCES sos_orgs(id), mode TEXT NOT NULL CHECK(mode IN ('off','backup','full')),
+ wait INTEGER NOT NULL, max_km INTEGER NOT NULL, updated INTEGER NOT NULL);
+-- A request the autopilot leaves to people: the operator took it over, or a case only a person decides.
+CREATE TABLE IF NOT EXISTS sos_autopilot_hold(
+ request_id TEXT PRIMARY KEY REFERENCES sos_requests(id), org_id TEXT NOT NULL, reason TEXT NOT NULL, created INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS sos_autopilot_log(
+ id INTEGER PRIMARY KEY, request_id TEXT NOT NULL REFERENCES sos_requests(id), org_id TEXT NOT NULL,
+ created INTEGER NOT NULL, payload BLOB NOT NULL);
+CREATE INDEX IF NOT EXISTS sos_autopilot_log_request ON sos_autopilot_log(request_id,id);
 CREATE TRIGGER IF NOT EXISTS sos_signal_on_insert AFTER INSERT ON sos_vehicles
  BEGIN INSERT OR REPLACE INTO sos_vehicle_signal VALUES(NEW.id, CAST(strftime('%s','now') AS INTEGER)); END;
 CREATE TRIGGER IF NOT EXISTS sos_signal_on_available AFTER UPDATE OF status ON sos_vehicles
@@ -231,7 +242,7 @@ def purge_old_trips(db, at=None):
         attempts=f'SELECT id FROM sos_assignments WHERE request_id IN ({marks})'
         for table in ('sos_offer_hint','sos_outbox','sos_push_jobs'):
             db.execute(f'DELETE FROM {table} WHERE id IN ({attempts})',part)
-        for table in ('sos_assignments','sos_routing_reason','sos_skipped_partners'):
+        for table in ('sos_assignments','sos_routing_reason','sos_skipped_partners','sos_autopilot_hold','sos_autopilot_log'):
             db.execute(f'DELETE FROM {table} WHERE request_id IN ({marks})',part)
         db.execute(f'DELETE FROM sos_events WHERE target IN ({marks})',part)
         db.execute(f'DELETE FROM sos_requests WHERE id IN ({marks})',part)
@@ -343,9 +354,11 @@ def upgrade_pool(fleet, equipment, category):
 
 def nearby(db, store, point, equipment, category=None):
     orgs=db.execute("""
-        SELECT o.* FROM sos_orgs o WHERE o.verified=1 AND EXISTS (
+        SELECT o.* FROM sos_orgs o WHERE o.verified=1 AND (EXISTS (
           SELECT 1 FROM sos_members m WHERE m.org_id=o.id AND m.role='operator'
           AND m.verified=1 AND m.last_seen>?)
+          -- With the autopilot on, the partner is staffed even when no operator is online.
+          OR EXISTS (SELECT 1 FROM sos_autopilot p WHERE p.org_id=o.id AND p.mode<>'off'))
         """,(now()-90,)).fetchall()
     result=[]
     radius=config_int('MEDAI_SOS_RADIUS_KM',25,1,150)
@@ -484,6 +497,36 @@ def reroute(db, store, row, reason, *, exclude_partner=False, allow_new_partner=
     return True
 
 
+def reserve_vehicle(db, store, sandbox, org, key, need, vehicle_id, actor):
+    """Reserve one ambulance for a waiting request and alert its driver.
+
+    The single path for the operator's approval and the autopilot. Runs inside the
+    caller's write transaction, after the caller has checked the choice."""
+    v=db.execute('SELECT * FROM sos_vehicles WHERE id=?',(vehicle_id,)).fetchone()
+    if db.execute('SELECT 1 FROM sos_assignments WHERE vehicle_id=? AND active=1',(vehicle_id,)).fetchone():
+        fail(409,'Ambulance is not available')
+    attempt=uid()
+    db.execute('INSERT INTO sos_assignments VALUES(?,?,?,?,?,?,?,?)',
+               (attempt,key,v['id'],v['driver_id'],1,'reserved',now(),now()))
+    db.execute("UPDATE sos_vehicles SET status='reserved' WHERE id=?",(v['id'],))
+    fix=db.execute('SELECT recorded,payload FROM sos_gps WHERE vehicle_id=?',(v['id'],)).fetchone()
+    km=None
+    if fix and now()-fix['recorded']<=120:
+        # Rounded to 0.5 km so the offer hints at the distance without revealing the pickup.
+        km=max(0.5,round(distance(need,store.decrypt(fix['payload']))*2)/2)
+    db.execute('INSERT OR REPLACE INTO sos_offer_hint VALUES(?,?)',(attempt,km))
+    db.execute('DELETE FROM sos_gps WHERE vehicle_id=?',(v['id'],))
+    db.execute("UPDATE sos_requests SET status='awaiting_driver',deadline=?,updated=? WHERE id=?",(now()+driver_wait(),now(),key))
+    driver=db.execute("SELECT payload FROM sos_members WHERE org_id=? AND user_id=? AND role='driver'",(org,v['driver_id'])).fetchone()
+    phone=store.decrypt(driver['payload'])['phone']
+    gateway_ready=not sandbox and bool(os.getenv('MEDAI_SOS_SMS_URL') and os.getenv('MEDAI_SOS_SMS_TOKEN'))
+    db.execute('INSERT INTO sos_outbox VALUES(?,?,?,?,?,?)',(attempt,'queued' if gateway_ready else 'manual',0,now(),None,store.encrypt({'to':phone})))
+    # Free Web Push to the driver's phone; the background worker sends it.
+    db.execute('INSERT INTO sos_push_jobs VALUES(?,?,?,?)',(attempt,'queued',0,now()))
+    event(db,actor,key,'vehicle_reserved')
+    return attempt
+
+
 def fail(code,text):
     raise HTTPException(code,text)
 
@@ -569,6 +612,9 @@ def register_sos(app, store, auth):
                 "SELECT action,created FROM sos_events WHERE target=? AND action!='driver.location' ORDER BY id DESC LIMIT 12",
                 (r['id'],))]
         return result
+
+    from .sos_autopilot import register_autopilot
+    register_autopilot(app, store, auth, member, live)
 
     @app.get('/sos/portal', include_in_schema=False)
     def portal():
@@ -777,7 +823,12 @@ def register_sos(app, store, auth):
             event(db,user['id'],org,'board.view') if rows and not db.execute(
                 "SELECT 1 FROM sos_events WHERE target=? AND actor=? AND action='board.view' AND created>?",
                 (org,user['id'],now()-60)).fetchone() else None
-            payload={'requests':result,'fleet':fleet_rows(db,store,org),'enabled':intake_enabled(),'server_time':now()}
+            from .sos_autopilot import board_info
+            autopilot,per=board_info(db,store,org,rows)
+            for item in result:
+                item['autopilot']=per.get(item['id'])
+            payload={'requests':result,'fleet':fleet_rows(db,store,org),'enabled':intake_enabled(),'server_time':now(),
+                     'autopilot':autopilot}
         # A routing call never holds SQLite's write lock.
         base=routing_base(sandbox)
         for item in result:
@@ -889,28 +940,7 @@ def register_sos(app, store, auth):
                             fail(409,'Choose another vehicle; this one is needed for a different waiting request.')
                 elif spare and not any(v['id']==vehicle_id for v in spare):
                     fail(409,'Choose another matching vehicle; this one is needed for a different waiting request.')
-            v=db.execute('SELECT * FROM sos_vehicles WHERE id=?',(vehicle_id,)).fetchone()
-            if db.execute('SELECT 1 FROM sos_assignments WHERE vehicle_id=? AND active=1',(vehicle_id,)).fetchone():
-                fail(409,'Ambulance is not available')
-            attempt=uid()
-            db.execute('INSERT INTO sos_assignments VALUES(?,?,?,?,?,?,?,?)',
-                       (attempt,key,v['id'],v['driver_id'],1,'reserved',now(),now()))
-            db.execute("UPDATE sos_vehicles SET status='reserved' WHERE id=?",(v['id'],))
-            fix=db.execute('SELECT recorded,payload FROM sos_gps WHERE vehicle_id=?',(v['id'],)).fetchone()
-            km=None
-            if fix and now()-fix['recorded']<=120:
-                # Rounded to 0.5 km so the offer hints at the distance without revealing the pickup.
-                km=max(0.5,round(distance(need,store.decrypt(fix['payload']))*2)/2)
-            db.execute('INSERT OR REPLACE INTO sos_offer_hint VALUES(?,?)',(attempt,km))
-            db.execute('DELETE FROM sos_gps WHERE vehicle_id=?',(v['id'],))
-            db.execute("UPDATE sos_requests SET status='awaiting_driver',deadline=?,updated=? WHERE id=?",(now()+driver_wait(),now(),key))
-            driver=db.execute("SELECT payload FROM sos_members WHERE org_id=? AND user_id=? AND role='driver'",(org,v['driver_id'])).fetchone()
-            phone=store.decrypt(driver['payload'])['phone']
-            gateway_ready=not sandbox and bool(os.getenv('MEDAI_SOS_SMS_URL') and os.getenv('MEDAI_SOS_SMS_TOKEN'))
-            db.execute('INSERT INTO sos_outbox VALUES(?,?,?,?,?,?)',(attempt,'queued' if gateway_ready else 'manual',0,now(),None,store.encrypt({'to':phone})))
-            # Free Web Push to the driver's phone; the background worker sends it.
-            db.execute('INSERT INTO sos_push_jobs VALUES(?,?,?,?)',(attempt,'queued',0,now()))
-            event(db,user['id'],key,'vehicle_reserved')
+            reserve_vehicle(db,store,sandbox,org,key,need,vehicle_id,user['id'])
             if upgraded:
                 event(db,user['id'],key,'operator_approved_category_upgrade')
             elif body.vehicle_id is None:

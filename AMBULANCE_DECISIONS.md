@@ -212,6 +212,22 @@ The owner chose the recommended plan on 2026-12-06:
 
   The tests were updated to the current behaviour, and an ambiguity test with two different products was added. Full backend suite: 257 passed, 2 skipped.
 
+## Autopilot (2026-12-06, owner approved the design)
+
+The owner asked for automatic handling of requests. A design was approved (canvas: claude.ai/artifact/WDg46RSRtiRjT9pJCnmnpp) and then built.
+
+| Topic | Decision |
+|---|---|
+| What it is | Fixed rules on our own server, not a language model: free, instant, explainable, and no patient data leaves the server. |
+| Modes, per partner | **Off** (default, as before); **Backup**: the autopilot assigns if no operator acts within 15, 30, 45 or 60 s (default 30); **Full auto**: it assigns as soon as a request arrives. |
+| Rules, in order | Exact category, never a higher one; all requested equipment; an available driver with a fix from the last 2 minutes; nearest by road (local OSRM, km), else straight line, and the log says which; within a maximum of 5, 10, 15 or 25 km (default 10). |
+| Always a person | Only a higher category is free; nothing suitable is free or near enough; the patient cancels; two drivers in a row did not take it. The request stays with the operator, and the board says why. |
+| Operator control | "I'll take it" on any waiting request stops the autopilot for that request. |
+| Staffing | A partner with the autopilot on counts as staffed even when no operator is online. |
+| Driver refuses | The autopilot offers the next vehicle at once, up to two refusals. |
+| Log | Each decision is stored with its reason (vehicle, km, road or straight line, other options), shown on the request card and deleted with the trip after 90 days. |
+| Not built from the design | The notification toggles (alert sound per decision, daily summary). The board's existing new-request alerts still sound. The "unclear pickup" rule was dropped, because every request already carries a map pin. |
+
 ## Free now, or needs funding
 
 | Works at ৳0 | Needs funding or free hosting later |

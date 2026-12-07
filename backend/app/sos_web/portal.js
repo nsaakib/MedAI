@@ -45,7 +45,34 @@ const TEXT = {
     noSuitable:'এখন কোনো উপযুক্ত অ্যাম্বুলেন্স প্রস্তুত নেই। ডিসপ্যাচ নিশ্চিত করবেন না।', decline:'এই অনুরোধ প্রত্যাখ্যান',
     declineConfirm:'এই কেন্দ্রের অনুরোধ প্রত্যাখ্যান করবেন? রোগী অনুমতি দিলে Med.ai অন্য পার্টনার খুঁজবে।',
     confirmCancel:'চালককে জানিয়ে বাতিল নিশ্চিত করুন', confirmCancelQ:'চালককে জানানো হয়েছে? এতে গাড়িটি অফলাইন হবে।',
-    audit:'ডিসপ্যাচ অডিট', secondsLeft:s=>`সাড়া দিতে ${s} সেকেন্ড বাকি`, windowEnded:'সাড়া দেওয়ার সময় শেষ',
+    audit:'ডিসপ্যাচ অডিট',
+    apTitle:'অটোপাইলট', apOpenSettings:'অটোপাইলট সেটিংস',
+    apMode:{off:'বন্ধ',backup:'ব্যাকআপ',full:'পুরো অটো'},
+    apModeHelp:{off:'আপনি নিজে সব অনুরোধে গাড়ি দেন। অটোপাইলট কিছু করে না।',
+      backup:'আপনি সময়মতো সাড়া না দিলে অটোপাইলট নিয়ম মেনে সেরা গাড়ি দেয়। শুরু করার জন্য সবচেয়ে নিরাপদ।',
+      full:'অনুরোধ আসামাত্র অটোপাইলট গাড়ি দেয়। কঠিন ক্ষেত্রগুলো তবুও আপনার কাছে আসে।'},
+    apFullConfirm:'পুরো অটো চালু করবেন? অনুরোধ আসামাত্র অটোপাইলট নিজে গাড়ি সংরক্ষণ করবে।',
+    apWaitLabel:'অপারেটর সাড়া না দিলে অটোপাইলট দেবে', apSeconds:n=>`${n} সেকেন্ড পর`,
+    apMaxKm:'সর্বোচ্চ দূরত্ব', apKm:n=>`${n} কিমি`,
+    apRulesTitle:'বাছাইয়ের নিয়ম (এই ক্রমে)',
+    apRules:['যে ধরন চাওয়া হয়েছে, ঠিক সেটাই। উচ্চতর (দামি) ধরন কখনো নিজে দেয় না।','যা যা সরঞ্জাম চাওয়া হয়েছে, সব থাকতে হবে।',
+      'চালক ডিউটিতে আছেন আর গত ২ মিনিটে অবস্থান পাঠিয়েছেন।','রাস্তায় সবচেয়ে কাছের গাড়ি (কিমি)। রাস্তার হিসাব না পেলে সরাসরি দূরত্ব, আর খাতায় তা লেখা থাকে।',
+      'চালক না নিলে বা সময় পেরোলে তালিকার পরের গাড়ি।'],
+    apHumanTitle:'সবসময় মানুষ সিদ্ধান্ত নেবে',
+    apHuman:['শুধু উচ্চতর ধরন খালি (ভাড়া বেশি, রোগীর সম্মতি লাগে)','কোনো উপযুক্ত গাড়ি খালি নেই, বা সব সর্বোচ্চ দূরত্বের বাইরে','রোগী বাতিল করতে চান','দুইজন চালক পরপর নেননি'],
+    apFree:'খরচ ৳০: অটোপাইলট এই সার্ভারে নির্দিষ্ট নিয়মে চলে। রোগীর তথ্য কোনো AI সেবায় যায় না। কোথাও মিনিট দেখানো হয় না, শুধু কিমি।',
+    apSaved:'অটোপাইলট সেটিংস সংরক্ষিত।',
+    apWillAct:s=>`আপনি না নিলে অটোপাইলট ${s} সেকেন্ডে সেরা গাড়ি দেবে`, apActingNow:'অটোপাইলট গাড়ি বাছছে…',
+    apTakeOver:'আমি নিজে নেব',
+    apHeld:{operator:'আপনি নিজে নিয়েছেন: অটোপাইলট এই অনুরোধে কিছু করবে না।',
+      upgrade:'আপনার সিদ্ধান্ত দরকার: শুধু উচ্চতর ধরন খালি। রোগীকে ফোন করে ভাড়া নিশ্চিত করুন।',
+      none:'আপনার সিদ্ধান্ত দরকার: তাজা অবস্থানসহ কোনো উপযুক্ত গাড়ি খালি নেই।',
+      too_far:'আপনার সিদ্ধান্ত দরকার: উপযুক্ত গাড়ি সর্বোচ্চ দূরত্বের বাইরে।',
+      rejections:'আপনার সিদ্ধান্ত দরকার: দুইজন চালক পরপর নেননি।'},
+    apLogTitle:'অটোপাইলটের খাতা',
+    apLogAssigned:(v,km,road)=>`${v} দিয়েছে · ${km} কিমি ${road ? 'রাস্তায়' : 'সরাসরি (রাস্তার হিসাব পাওয়া যায়নি)'}`,
+    apLogOthers:'অন্য বিকল্প', apLogHuman:'আপনার কাছে পাঠিয়েছে',
+    apToday:(a,h)=>`আজ: ${a}টি নিজে দিয়েছে · ${h}টি আপনার কাছে পাঠিয়েছে`, secondsLeft:s=>`সাড়া দিতে ${s} সেকেন্ড বাকি`, windowEnded:'সাড়া দেওয়ার সময় শেষ',
     confirm:'নিশ্চিত', cancel:'বাতিল', close:'বন্ধ', ok:'ঠিক আছে',
     resetMap:'ম্যাপ রিসেট', openPickup:'পিকআপের দিকনির্দেশ খুলুন', openHospital:'হাসপাতালের দিকনির্দেশ খুলুন',
     relativeMap:'আপেক্ষিক GPS ম্যাপ · টেনে বা স্ক্রল করে দেখুন। রাস্তার সময় (ETA) নয়।', pickup:'পিকআপ', hospital:'হাসপাতাল',
@@ -98,7 +125,7 @@ const TEXT = {
     eq:{oxygen:'অক্সিজেন',stretcher:'স্ট্রেচার',monitor:'কার্ডিয়াক মনিটর',ventilator:'ভেন্টিলেটর',neonatal:'নবজাতক সরঞ্জাম'},
     cat:{basic:'বেসিক',advanced:'অ্যাডভান্সড (ICU)',neonatal:'নবজাতক'},
     em:{accident:'দুর্ঘটনা',unconscious:'অজ্ঞান',breathing:'শ্বাসকষ্ট',chest_pain:'বুকে ব্যথা',injury:'আঘাত',other:'অন্যান্য'},
-    st:{queued:'অপারেটরের অপেক্ষায়',awaiting_driver:'সংরক্ষিত · চালকের অপেক্ষায়',dispatched:'চালক গ্রহণ করেছেন',en_route:'পথে আছে',
+    st:{autopilot_assigned:'অটোপাইলট গাড়ি দিয়েছে',autopilot_needs_human:'অটোপাইলট অপারেটরের কাছে পাঠিয়েছে',autopilot_operator_took_over:'অপারেটর নিজে নিয়েছেন',queued:'অপারেটরের অপেক্ষায়',awaiting_driver:'সংরক্ষিত · চালকের অপেক্ষায়',dispatched:'চালক গ্রহণ করেছেন',en_route:'পথে আছে',
       arrived:'রোগীর অবস্থানে',onboard:'রোগী গাড়িতে',completed:'সম্পন্ন',cancelled:'বাতিল',cancel_requested:'বাতিলের অপেক্ষায়',
       declined:'প্রত্যাখ্যাত',no_coverage:'নিশ্চিত অ্যাম্বুলেন্স নেই',expired:'মেয়াদ শেষ',available:'প্রস্তুত',offline:'অফলাইন',
       out_of_service:'সেবার বাইরে',busy:'ব্যস্ত',on_the_way:'পথে আছে',at_patient_location:'রোগীর অবস্থানে',
@@ -144,7 +171,34 @@ const TEXT = {
     noSuitable:'No suitable ambulance is currently marked available. Do not confirm dispatch.', decline:'Decline this request',
     declineConfirm:"Decline this center's request? Med.ai will look for another matching partner if the patient allowed it.",
     confirmCancel:'Confirm cancellation after contacting driver', confirmCancelQ:'Confirm the driver has been informed? This takes the vehicle offline.',
-    audit:'Dispatch audit', secondsLeft:s=>`${s} s to respond`, windowEnded:'Response window ended',
+    audit:'Dispatch audit',
+    apTitle:'Autopilot', apOpenSettings:'Autopilot settings',
+    apMode:{off:'Off',backup:'Backup',full:'Full auto'},
+    apModeHelp:{off:'You assign every request yourself. The autopilot does nothing.',
+      backup:'If you do not respond in time, the autopilot assigns the best ambulance by the rules. The safest way to start.',
+      full:'The autopilot assigns as soon as a request arrives. Hard cases still come to you.'},
+    apFullConfirm:'Turn on full auto? The autopilot will reserve an ambulance as soon as a request arrives.',
+    apWaitLabel:'If no operator responds, the autopilot assigns', apSeconds:n=>`after ${n} s`,
+    apMaxKm:'Maximum distance', apKm:n=>`${n} km`,
+    apRulesTitle:'Selection rules (in this order)',
+    apRules:['Exactly the category asked for. Never a higher, dearer one by itself.','Every piece of equipment asked for.',
+      'The driver is on duty and sent a location in the last 2 minutes.','The nearest by road (km). Without routing, straight-line distance, and the log says so.',
+      'If the driver does not take it or time runs out, the next on the list.'],
+    apHumanTitle:'A person always decides',
+    apHuman:['Only a higher category is free (dearer, needs the patient\'s consent)','No suitable ambulance is free, or all are beyond the maximum distance','The patient wants to cancel','Two drivers in a row did not take it'],
+    apFree:'Cost ৳0: the autopilot runs on this server by fixed rules. No patient data goes to any AI service. No minutes are shown anywhere, only km.',
+    apSaved:'Autopilot settings saved.',
+    apWillAct:s=>`If you don't take it, the autopilot assigns the best ambulance in ${s} s`, apActingNow:'The autopilot is choosing…',
+    apTakeOver:'I\'ll take it',
+    apHeld:{operator:'You took this over: the autopilot will not act on it.',
+      upgrade:'Your decision is needed: only a higher category is free. Call the patient to confirm the fare.',
+      none:'Your decision is needed: no suitable ambulance with a fresh location is free.',
+      too_far:'Your decision is needed: suitable ambulances are beyond the maximum distance.',
+      rejections:'Your decision is needed: two drivers in a row did not take it.'},
+    apLogTitle:'Autopilot log',
+    apLogAssigned:(v,km,road)=>`assigned ${v} · ${km} km ${road ? 'by road' : 'straight line (no road routing)'}`,
+    apLogOthers:'Other options', apLogHuman:'sent to you',
+    apToday:(a,h)=>`Today: ${a} assigned by itself · ${h} sent to you`, secondsLeft:s=>`${s} s to respond`, windowEnded:'Response window ended',
     confirm:'Confirm', cancel:'Cancel', close:'Close', ok:'OK',
     resetMap:'Reset map', openPickup:'Open pickup directions', openHospital:'Open hospital directions',
     relativeMap:'Relative GPS map · drag or scroll to explore. No road ETA.', pickup:'Pickup', hospital:'Hospital',
@@ -197,7 +251,7 @@ const TEXT = {
     eq:{oxygen:'Oxygen',stretcher:'Stretcher',monitor:'Cardiac monitor',ventilator:'Ventilator',neonatal:'Neonatal kit'},
     cat:{basic:'Basic',advanced:'Advanced (ICU)',neonatal:'Neonatal'},
     em:{accident:'Accident',unconscious:'Unconscious',breathing:'Breathing difficulty',chest_pain:'Chest pain',injury:'Injury',other:'Other'},
-    st:{queued:'Waiting for operator',awaiting_driver:'Reserved · waiting for driver',dispatched:'Driver accepted',en_route:'On the way',
+    st:{autopilot_assigned:'Autopilot assigned',autopilot_needs_human:'Autopilot sent it to the operator',autopilot_operator_took_over:'Operator took it over',queued:'Waiting for operator',awaiting_driver:'Reserved · waiting for driver',dispatched:'Driver accepted',en_route:'On the way',
       arrived:'At patient location',onboard:'Patient on board',completed:'Completed',cancelled:'Cancelled',cancel_requested:'Cancellation pending',
       declined:'Declined',no_coverage:'No confirmed ambulance',expired:'Expired',available:'Available',offline:'Offline',
       out_of_service:'Out of service',busy:'Busy',on_the_way:'On the way',at_patient_location:'At patient location',
@@ -625,6 +679,7 @@ function hero(board) {
   chips.append(chip(p.org_name || p.org_id), chip(p.role === 'operator' ? t('roleOperator') : t('roleDriver')));
   if (sandbox) chips.append(chip(t('sandbox'), 'warn'));
   chips.append(chip('✓ ' + t('verified'), 'green'));
+  if (board?.autopilot && board.autopilot.mode !== 'off') chips.append(chip(t('apTitle') + ': ' + TEXT[lang].apMode[board.autopilot.mode], 'info'));
   text.append(chips);
   card.append(av, text);
   return card;
@@ -660,7 +715,14 @@ function operatorPanels(container, base, board) {
     fill.style.width = (total ? avail * 100 / total : 0) + '%';
     bar.append(fill);
     ready.append(el('p', t('fleetReadyHelp', avail, total), 'muted'), bar);
-    cards.append(intake, ready);
+    const ap = board.autopilot || {mode: 'off'};
+    const pilot = panel(t('apTitle'), '⚙');
+    pilot.querySelector('.panel-head').append(chip(TEXT[lang].apMode[ap.mode], ap.mode === 'off' ? '' : 'green'));
+    pilot.append(el('p', TEXT[lang].apModeHelp[ap.mode], 'muted'));
+    if (ap.mode !== 'off') pilot.append(el('p', t('apToday', ap.assigned_today, ap.to_people_today), 'small'));
+    const setup = el('button', t('apOpenSettings'), 'ghost-btn'); setup.type = 'button'; setup.onclick = () => go('organization');
+    pilot.append(setup);
+    cards.append(intake, ready, pilot);
     container.append(cards);
     const metrics = el('div', '', 'metrics');
     metrics.classList.add('section-gap');
@@ -730,6 +792,18 @@ function requestCard(r, base, board) {
     }
   }
   if (r.history?.some(h => h.action === 'driver_timeout') && r.status === 'queued') card.append(chip(t('driverTimeout'), 'warn'));
+  const ap = r.autopilot;
+  if (ap && r.status === 'queued') {
+    if (ap.held) card.append(el('p', TEXT[lang].apHeld[ap.held] || ap.held, 'banner ' + (ap.held === 'operator' ? '' : 'error')));
+    else if (ap.acts_at) {
+      const banner = el('div', '', 'banner ap-banner'), text = el('strong');
+      text.dataset.autopilotAt = ap.acts_at;
+      banner.append(text, action(t('apTakeOver'), () => api(base + '/requests/' + r.id + '/manual', 'POST', {}), 'ghost-btn'));
+      card.append(banner);
+    }
+  }
+  const apLog = autopilotLog(r);
+  if (apLog) card.append(apLog);
   if (r.assignment) {
     const number = r.assignment.driver?.phone;
     card.append(facts([
@@ -1345,6 +1419,79 @@ async function organizationView(block) {
     [t('location'), coords(org)]]));
   grid.append(form, side);
   block.append(grid);
+  if (current().role === 'operator') autopilotPanel(block, id, viewAt);
+}
+
+/* ---------- Autopilot (rules, not a language model) ---------- */
+const operatorBase = () => '/sos/operator/' + encodeURIComponent(current().org_id);
+async function autopilotPanel(block, id, viewAt) {
+  const base = operatorBase();
+  let cfg;
+  try { cfg = await api(base + '/autopilot'); } catch (e) { notice(e.message, true); return; }
+  if (id !== generation || view !== viewAt) return;
+  const card = panel(t('apTitle'), '⚙');
+  card.id = 'autopilot';
+  card.classList.add('section-gap');
+  const body = el('div');
+  card.append(body);
+  const save = async next => {
+    if (next.mode === 'full' && cfg.mode !== 'full' && !(await ask(t('apFullConfirm')))) return;
+    try { cfg = await api(base + '/autopilot', 'PUT', next); notice(t('apSaved')); last = ''; draw(); }
+    catch (e) { notice(e.message, true); }
+  };
+  const pills = (text, values, key, fmt) => {
+    const row = el('div', '', 'row ap-pills');
+    row.append(el('span', text));
+    for (const v of values) {
+      const b = el('button', fmt(v), 'chip-button' + (cfg[key] === v ? ' on' : ''));
+      b.type = 'button'; b.setAttribute('aria-pressed', String(cfg[key] === v));
+      b.onclick = () => save({...cfg, [key]: v});
+      row.append(b);
+    }
+    return row;
+  };
+  function draw() {
+    body.replaceChildren();
+    const modes = el('div', '', 'ap-modes');
+    modes.setAttribute('role', 'radiogroup'); modes.setAttribute('aria-label', t('apTitle'));
+    for (const m of ['off', 'backup', 'full']) {
+      const b = el('button', '', 'ap-mode' + (cfg.mode === m ? ' on' : ''));
+      b.type = 'button'; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(cfg.mode === m));
+      b.append(el('strong', TEXT[lang].apMode[m]), el('span', TEXT[lang].apModeHelp[m], 'muted small'));
+      b.onclick = () => { if (cfg.mode !== m) save({...cfg, mode: m}); };
+      modes.append(b);
+    }
+    body.append(modes);
+    if (cfg.mode === 'backup') body.append(pills(t('apWaitLabel'), [15, 30, 45, 60], 'wait', n => t('apSeconds', n)));
+    if (cfg.mode !== 'off') body.append(pills(t('apMaxKm'), [5, 10, 15, 25], 'max_km', n => t('apKm', n)));
+    const cols = el('div', '', 'grid section-gap');
+    const rules = el('div'), human = el('div', '', 'ap-human');
+    const ol = el('ol', '', 'ap-rules');
+    TEXT[lang].apRules.forEach(text => ol.append(el('li', text)));
+    rules.append(el('h4', t('apRulesTitle')), ol);
+    const ul = el('ul');
+    TEXT[lang].apHuman.forEach(text => ul.append(el('li', text)));
+    human.append(el('h4', t('apHumanTitle')), ul);
+    cols.append(rules, human);
+    body.append(cols, el('p', t('apFree'), 'muted small'));
+  }
+  draw();
+  block.append(card);
+}
+function autopilotLog(r) {
+  const log = r.autopilot?.log || [];
+  if (!log.length) return null;
+  const box = el('details', '', 'ap-log');
+  box.open = r.status === 'queued' || r.status === 'awaiting_driver';
+  box.append(el('summary', t('apLogTitle')));
+  for (const x of log) {
+    const line = x.kind === 'assigned'
+      ? t('apLogAssigned', x.vehicle, x.km, x.basis === 'road') +
+        (x.others?.length ? ' · ' + t('apLogOthers') + ': ' + x.others.map(o => o.vehicle + ' ' + t('apKm', o.km)).join(', ') : '')
+      : t('apLogHuman') + ': ' + (TEXT[lang].apHeld[x.reason] || x.reason);
+    box.append(el('p', fmtDate(new Date(x.at * 1000)) + ' · ' + line, 'muted small'));
+  }
+  return box;
 }
 
 /* ---------- New-request alerts (operator) ---------- */
@@ -1475,6 +1622,10 @@ function updateDeadlines() {
   document.querySelectorAll('[data-response-deadline]').forEach(node => {
     const seconds = Math.max(0, Math.ceil(Number(node.dataset.responseDeadline) - Date.now() / 1000 - clockOffset));
     node.textContent = seconds ? t('secondsLeft', seconds) : t('windowEnded');
+  });
+  document.querySelectorAll('[data-autopilot-at]').forEach(node => {
+    const seconds = Math.max(0, Math.ceil(Number(node.dataset.autopilotAt) - Date.now() / 1000 - clockOffset));
+    node.textContent = seconds ? t('apWillAct', seconds) : t('apActingNow');
   });
 }
 setInterval(refresh, 4000);

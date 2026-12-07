@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Status-bar icon: Android shows small notification icons as a white silhouette. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:translateX="-2" android:translateY="2">
+        <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M56,16 C39.4,16 27,28.6 27,44.6 C27,64.5 56,88 56,88 C56,88 85,64.5 85,44.6 C85,28.6 72.6,16 56,16 Z M51,30.5 L61,30.5 L61,39.5 L70,39.5 L70,49.5 L61,49.5 L61,58.5 L51,58.5 L51,49.5 L42,49.5 L42,39.5 L51,39.5 Z" />
+    </group>
+</vector>

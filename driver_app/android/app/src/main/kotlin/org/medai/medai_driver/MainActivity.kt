@@ -74,7 +74,7 @@ class MainActivity : FlutterActivity() {
             Notification.Builder(this).setPriority(Notification.PRIORITY_MAX).setSound(alarm)
         }
         val note = builder
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_medai)
             .setContentTitle(text["title"])
             .setContentText(text["body"])
             .setCategory(Notification.CATEGORY_CALL)

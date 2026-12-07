@@ -97,7 +97,7 @@ class DriverService extends ChangeNotifier {
     _prefs = await SharedPreferences.getInstance();
     english = _prefs!.getBool('english') ?? false;
     await _notes.initialize(const InitializationSettings(
-        android: AndroidInitializationSettings('@mipmap/ic_launcher')));
+        android: AndroidInitializationSettings('ic_stat_medai')));
     // The first test build used a quiet, one-time channel; remove it so only the alarm channel is listed.
     await _notes
         .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
@@ -399,6 +399,7 @@ class DriverService extends ChangeNotifier {
         notificationChannelName: english ? 'Location sharing' : 'অবস্থান শেয়ার',
         enableWakeLock: true,
         setOngoing: true,
+        notificationIcon: AndroidResource(name: 'ic_stat_medai', defType: 'drawable'),
       ),
     );
     _gps = Geolocator.getPositionStream(locationSettings: settings).listen(_send, onError: (_) {

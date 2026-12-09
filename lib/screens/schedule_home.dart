@@ -6,8 +6,7 @@ import '../design.dart';
 import '../models.dart';
 import '../services/medicine_schedule.dart';
 import '../services/dose_tracking.dart';
-import 'medicine_setup.dart';
-import 'medicines_live.dart';
+import 'today_doses.dart';
 
 List<Medicine> medicinesInSection(AppState s, int index) => [
   for (final m in s.medicines)
@@ -42,25 +41,6 @@ bool _inTime(AppState s, Medicine m, int index) {
   return slots?.length == 3 && slots![index] > 0;
 }
 
-Widget _homeShadow({required Widget child, Color tint = blue}) => DecoratedBox(
-  decoration: BoxDecoration(
-    borderRadius: BorderRadius.circular(18),
-    boxShadow: [
-      BoxShadow(
-        color: tint.withAlpha(34),
-        blurRadius: 16,
-        offset: const Offset(0, 5),
-      ),
-      const BoxShadow(
-        color: Color(0x160c2058),
-        blurRadius: 9,
-        offset: Offset(0, 3),
-      ),
-    ],
-  ),
-  child: child,
-);
-
 class MedicineHomeSections extends StatelessWidget {
   const MedicineHomeSections({super.key});
   static const labels = ['Morning', 'Afternoon', 'Night', 'Antibiotics'];
@@ -80,275 +60,184 @@ class MedicineHomeSections extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = Scope.of(context);
+    final hasToday = s.reminders.any((r) => r['enabled'] == true);
+    const tiles = [
+      (
+        'Statistics',
+        'Pressure, sugar, report trends',
+        'health-dashboard',
+        Color(0xFFE5EFFF),
+        Color(0xFFBFD8FF),
+      ),
+      (
+        'Prices & budget',
+        'Work it out before buying',
+        'prices',
+        Color(0xFFD9F7EB),
+        Color(0xFFAEEADD),
+      ),
+      (
+        'Nearby care',
+        'Doctors and pharmacies',
+        'care',
+        Color(0xFFFFEED5),
+        Color(0xFFFFD4B7),
+      ),
+      (
+        'Health information',
+        'Checked information',
+        'knowledge',
+        Color(0xFFEDE8FF),
+        Color(0xFFD3C3FF),
+      ),
+      (
+        'Care team',
+        'News on your requests',
+        'cases',
+        Color(0xFFE0F4FF),
+        Color(0xFFB5E5F5),
+      ),
+      (
+        'Alarm settings',
+        'Set your meal times',
+        'reminders',
+        Color(0xFFF2F5FF),
+        Color(0xFFD6DEF7),
+      ),
+    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _homeShadow(
-          child: Tile(
-            color: soft,
-            onTap: () => go(context, 'today'),
-            child: Row(
-              children: [
-                const Bubble(Icons.medication_outlined, size: 46),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        tr('Your Medication Plan'),
-                        style: TextStyle(
-                          fontWeight: FontWeight.w800,
-                          fontSize: 16,
-                        ),
-                      ),
-                      small(
-                        tr(
-                          '${s.medicines.length} medicines · ${s.reminders.where((r) => r['enabled'] == true).length} reminder times',
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const Icon(Icons.chevron_right, color: blue),
-              ],
+        const TodayDoseGroups(),
+        if (!hasToday)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: note(
+              tr('No medicine times yet. Add a medicine to get alarms.'),
+              color: blue,
             ),
           ),
-        ),
-        Tile(
-          color: const Color(0xfff5effc),
-          onTap: () => setupMeals(context, s),
-          child: Row(
-            children: [
-              const Bubble(Icons.restaurant_outlined, size: 40),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      tr(
-                        s.mealsConfigured
-                            ? 'Edit meal times'
-                            : 'Set up meal times',
-                      ),
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w800,
-                        color: navy,
-                      ),
-                    ),
-                    if (s.mealsConfigured)
-                      small(
-                        tr(
-                          s.mealMinutes
-                              .map(
-                                (t) => TimeOfDay(
-                                  hour: t ~/ 60,
-                                  minute: t % 60,
-                                ).format(context),
-                              )
-                              .join(' · '),
-                        ),
-                      )
-                    else
-                      small(tr('Breakfast, lunch and dinner')),
-                  ],
-                ),
-              ),
-              const Icon(Icons.edit_outlined, color: blue),
-            ],
-          ),
-        ),
-        Row(
-          children: [
-            Expanded(
-              child: _quick(
-                context,
-                'Add Medicine',
-                Icons.add_circle_outline,
-                'medicine',
-                mint,
-              ),
+        SizedBox(
+          height: 56,
+          child: OutlinedButton(
+            style: OutlinedButton.styleFrom(
+              backgroundColor: const Color(0xFFF5F8FF),
+              foregroundColor: const Color(0xFF145AE0),
+              side: const BorderSide(color: Color(0xFFCFDBFF), width: 1.5),
+              shape: const StadiumBorder(),
             ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: _quick(
-                context,
-                'Health History',
-                Icons.history,
-                'history',
-                blue,
-              ),
-            ),
-          ],
-        ),
-        gap(12),
-        Heading(tr('Medicine schedule')),
-        LayoutBuilder(
-          builder: (c, box) {
-            final one =
-                box.maxWidth < 310 || MediaQuery.textScalerOf(c).scale(16) > 23;
-            return Wrap(
-              spacing: 10,
-              runSpacing: 10,
-              children: [
-                for (int i = 0; i < labels.length; i++)
-                  SizedBox(
-                    width: one ? box.maxWidth : (box.maxWidth - 10) / 2,
-                    child: _card(c, i, medicinesInSection(s, i)),
-                  ),
-              ],
-            );
-          },
-        ),
-        Align(
-          alignment: Alignment.centerRight,
-          child: TextButton.icon(
             onPressed: () => go(context, 'today'),
-            icon: const Icon(Icons.list_alt),
-            label: Text(tr('View All Medicines')),
-          ),
-        ),
-        _homeShadow(
-          tint: const Color(0xff7a79e8),
-          child: Material(
-            color: const Color(0xfff2efff),
-            borderRadius: BorderRadius.circular(18),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(18),
-              onTap: () => go(context, 'doctors'),
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Row(
-                  children: [
-                    const Bubble(Icons.medical_services_outlined, size: 44),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            tr('Doctors'),
-                            style: TextStyle(
-                              color: navy,
-                              fontWeight: FontWeight.w800,
-                              fontSize: 16,
-                            ),
-                          ),
-                          small(
-                            tr(
-                              'Browse the doctor directory by specialty and location',
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const Icon(Icons.chevron_right, color: blue),
-                  ],
-                ),
-              ),
+            child: Text(
+              tr(hasToday ? 'See all medicines' : 'Add Medicine'),
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
             ),
           ),
         ),
         gap(16),
-        Heading(tr('Explore Med.ai')),
+        Material(
+          color: const Color(0xFFEEF2FF),
+          borderRadius: BorderRadius.circular(22),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => go(context, 'care'),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          tr('See a doctor'),
+                          style: const TextStyle(
+                            fontSize: 21,
+                            fontWeight: FontWeight.w700,
+                            color: navy,
+                          ),
+                        ),
+                        Text(
+                          tr('Specialists, chamber hours'),
+                          style: const TextStyle(fontSize: 16, color: ink2),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Container(
+                    width: 72,
+                    height: 72,
+                    decoration: const BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: Colors.white,
+                    ),
+                    child: const Icon(
+                      Icons.medical_services_outlined,
+                      color: blue,
+                      size: 38,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        gap(20),
+        Text(
+          tr('More in Med.ai'),
+          style: const TextStyle(
+            fontSize: 22,
+            fontWeight: FontWeight.w700,
+            color: navy,
+          ),
+        ),
+        gap(12),
         LayoutBuilder(
           builder: (c, box) {
-            const items = [
-              (
-                'Statistics',
-                'See health trends',
-                'health-dashboard',
-                Icons.analytics_outlined,
-                Color(0xffe5efff),
-                Color(0xffbfd8ff),
-              ),
-              (
-                'Prices & budget',
-                'Plan your purchases',
-                'prices',
-                Icons.receipt_long_outlined,
-                Color(0xffd9f7eb),
-                Color(0xffaeeadd),
-              ),
-              (
-                'Find care nearby',
-                'Find doctors and pharmacies',
-                'care',
-                Icons.place_outlined,
-                Color(0xffffeed5),
-                Color(0xffffd4b7),
-              ),
-              (
-                'Health references',
-                'Explore health resources',
-                'knowledge',
-                Icons.menu_book_outlined,
-                Color(0xffede8ff),
-                Color(0xffd3c3ff),
-              ),
-              (
-                'Care team updates',
-                'Follow your requests',
-                'cases',
-                Icons.forum_outlined,
-                Color(0xffe0f4ff),
-                Color(0xffb5e5f5),
-              ),
-            ];
             final single =
-                box.maxWidth < 310 || MediaQuery.textScalerOf(c).scale(16) > 23;
+                box.maxWidth < 300 || MediaQuery.textScalerOf(c).scale(16) > 24;
             return Wrap(
-              spacing: 10,
-              runSpacing: 10,
+              spacing: 12,
+              runSpacing: 12,
               children: [
-                for (final (title, subtitle, route, icon, first, second)
-                    in items)
+                for (final (title, sub, route, bg, line) in tiles)
                   SizedBox(
-                    width: single ? box.maxWidth : (box.maxWidth - 10) / 2,
-                    child: _homeShadow(
-                      tint: second,
-                      child: Material(
-                        color: Colors.transparent,
-                        borderRadius: BorderRadius.circular(18),
-                        clipBehavior: Clip.antiAlias,
-                        child: Ink(
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              colors: [first, second],
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                            ),
-                          ),
-                          child: InkWell(
-                            onTap: () => go(c, route),
-                            child: Padding(
-                              padding: const EdgeInsets.all(13),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Icon(icon, color: blue),
-                                      const Spacer(),
-                                      const Icon(
-                                        Icons.arrow_forward_rounded,
-                                        size: 16,
-                                      ),
-                                    ],
+                    width: single ? box.maxWidth : (box.maxWidth - 12) / 2,
+                    child: Material(
+                      color: bg,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(20),
+                        side: BorderSide(color: line, width: 1.5),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: () => go(c, route),
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 104),
+                          child: Padding(
+                            padding: const EdgeInsets.all(14),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.end,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const SizedBox(height: 24),
+                                Text(
+                                  tr(title),
+                                  style: const TextStyle(
+                                    fontSize: 19,
+                                    fontWeight: FontWeight.w700,
+                                    height: 1.3,
+                                    color: navy,
                                   ),
-                                  gap(8),
-                                  Text(
-                                    tr(title),
-                                    style: const TextStyle(
-                                      color: navy,
-                                      fontWeight: FontWeight.w800,
-                                    ),
+                                ),
+                                Text(
+                                  tr(sub),
+                                  style: const TextStyle(
+                                    fontSize: 15,
+                                    color: Color(0xFF33427A),
                                   ),
-                                  gap(4),
-                                  small(tr(subtitle)),
-                                ],
-                              ),
+                                ),
+                              ],
                             ),
                           ),
                         ),
@@ -360,127 +249,6 @@ class MedicineHomeSections extends StatelessWidget {
           },
         ),
       ],
-    );
-  }
-
-  Widget _quick(
-    BuildContext c,
-    String title,
-    IconData icon,
-    String route,
-    Color color,
-  ) => _homeShadow(
-    tint: color,
-    child: Tile(
-      color: Color.alphaBlend(color.withAlpha(19), Colors.white),
-      onTap: () => go(c, route),
-      padding: 11,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Bubble(icon, color: color, size: 32),
-          gap(6),
-          Text(tr(title), style: const TextStyle(fontWeight: FontWeight.w700)),
-        ],
-      ),
-    ),
-  );
-
-  Widget _card(BuildContext c, int i, List<Medicine> rows) {
-    final ink = i == 2 ? Colors.white : navy;
-    void open() => Navigator.of(c).push(
-      MaterialPageRoute<void>(
-        builder: (_) => MedicineListLive(sectionTitle: labels[i], section: i),
-      ),
-    );
-    return Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: palettes[i].last.withAlpha(72),
-            blurRadius: 15,
-            offset: const Offset(0, 5),
-          ),
-        ],
-      ),
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(20),
-        clipBehavior: Clip.antiAlias,
-        child: Ink(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              colors: palettes[i],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-            border: Border.all(color: Colors.white.withAlpha(80)),
-          ),
-          child: InkWell(
-            onTap: open,
-            child: Stack(
-              children: [
-                Positioned(
-                  right: -12,
-                  top: -25,
-                  child: Transform.rotate(
-                    angle: 0.5,
-                    child: Container(
-                      width: 90,
-                      height: 90,
-                      decoration: BoxDecoration(
-                        color: Colors.white.withAlpha(40),
-                        borderRadius: BorderRadius.circular(i == 1 ? 22 : 60),
-                      ),
-                    ),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 12, 8, 3),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(icons[i], color: ink),
-                      gap(6),
-                      Text(
-                        tr(labels[i]),
-                        style: TextStyle(
-                          color: ink,
-                          fontSize: 17,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      gap(4),
-                      Text(
-                        tr(
-                          rows.isEmpty
-                              ? (i == 3 ? 'No entries' : 'Nothing scheduled')
-                              : rows.take(2).map((m) => m.name).join(' · '),
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: ink.withAlpha(228),
-                          fontSize: 12,
-                        ),
-                      ),
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: IconButton(
-                          tooltip: tr('Open ${labels[i]} medicines'),
-                          onPressed: open,
-                          icon: Icon(Icons.arrow_forward_rounded, color: ink),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

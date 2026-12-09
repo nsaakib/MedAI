@@ -23,6 +23,8 @@ class _ReportChatState extends State<ReportChat> {
   String? error, pendingId, pendingQuestion;
   bool started = false;
   String? activeAccount;
+  // Values Med.ai read from this report (from /statistics), shown on top.
+  List<Map<String, dynamic>> values = [];
 
   @override
   void didChangeDependencies() {
@@ -39,7 +41,32 @@ class _ReportChatState extends State<ReportChat> {
       pendingId = null;
       pendingQuestion = null;
       error = null;
+      values = [];
       load();
+      loadValues();
+    }
+  }
+
+  Future<void> loadValues() async {
+    final id = widget.documentId;
+    if (id == null) return;
+    final state = Scope.of(context);
+    try {
+      final data = await state.api.request('GET', '/statistics');
+      final reports = data is Map ? data['reports'] : null;
+      if (!mounted || reports is! List) return;
+      for (final r in reports.whereType<Map>()) {
+        if (r['document_id'] != id) continue;
+        setState(
+          () => values = (r['extracted'] as List? ?? const [])
+              .whereType<Map>()
+              .map((v) => Map<String, dynamic>.from(v))
+              .where((v) => v['value'] != null)
+              .toList(),
+        );
+      }
+    } catch (_) {
+      // The card still shows the title and the link to the original.
     }
   }
 
@@ -194,84 +221,225 @@ class _ReportChatState extends State<ReportChat> {
   Widget bubble(String text, {required bool user}) => Align(
     alignment: user ? Alignment.centerRight : Alignment.centerLeft,
     child: Container(
-      margin: const EdgeInsets.symmetric(vertical: 5),
-      padding: const EdgeInsets.all(12),
+      margin: EdgeInsets.only(top: 6, bottom: 6, left: user ? 48 : 0),
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
       decoration: BoxDecoration(
-        color: user ? soft : Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE6ECF7)),
+        gradient: user
+            ? const LinearGradient(colors: [purple, Color(0xFF1F7BFF)])
+            : null,
+        color: user ? null : soft,
+        borderRadius: BorderRadius.circular(22),
+        border: user ? null : Border.all(color: border, width: 1.5),
       ),
-      child: Text(tr(text), style: const TextStyle(height: 1.5)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            tr(text),
+            style: TextStyle(
+              fontSize: 17,
+              height: 1.5,
+              color: user ? Colors.white : navy,
+            ),
+          ),
+          if (!user) ...[
+            const SizedBox(height: 6),
+            Text(
+              tr(
+                "AI can make mistakes · not a replacement for a doctor's advice",
+              ),
+              style: const TextStyle(fontSize: 13, color: ink2),
+            ),
+          ],
+        ],
+      ),
     ),
   );
 
+  Widget reportCard(BuildContext context) {
+    final d = Scope.of(
+      context,
+    ).documents.where((d) => d['id'] == widget.documentId).firstOrNull;
+    if (d == null) return const SizedBox.shrink();
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: const Color(0xFFE5EFFF),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: const Color(0xFFBFD8FF), width: 1.5),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            tr(reportTitle(d)),
+            style: const TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.w800,
+              color: navy,
+            ),
+          ),
+          Text(
+            '${tr('Lab report')} · ${reportDay(d)}',
+            style: const TextStyle(fontSize: 15, color: ink2),
+          ),
+          for (final v in values.take(6))
+            Container(
+              margin: const EdgeInsets.only(top: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(18),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      tr('${v['name']}'),
+                      style: const TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                        color: navy,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    '${v['value']} ${v['unit'] ?? ''}'.trim(),
+                    style: const TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800,
+                      color: navy,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              style: TextButton.styleFrom(padding: EdgeInsets.zero),
+              onPressed: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) =>
+                      DocumentViewer(id: widget.documentId!, tab: 1),
+                ),
+              ),
+              child: Text(
+                tr('See the original writing of the report'),
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  decoration: TextDecoration.underline,
+                  color: Color(0xFF145AE0),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget questions() => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      for (final (q, fill, edge) in const [
+        ('What should I ask my doctor?', Color(0xFFEDE8FF), Color(0xFFD3C3FF)),
+        (
+          'Compare with my earlier report',
+          Color(0xFFE5EFFF),
+          Color(0xFFBFD8FF),
+        ),
+        ('Is this bad?', Color(0xFFD9F7EB), Color(0xFFAEEADD)),
+      ])
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Material(
+            color: fill,
+            shape: StadiumBorder(side: BorderSide(color: edge, width: 1.5)),
+            child: InkWell(
+              customBorder: const StadiumBorder(),
+              onTap: () {
+                input.text = tr(q);
+                input.selection = TextSelection.collapsed(
+                  offset: input.text.length,
+                );
+              },
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 14,
+                ),
+                child: Text(
+                  tr(q),
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: navy,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+    ],
+  );
+
   @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: const Color(0xFFF5F8FF),
-    body: Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 480),
-        child: Material(
-          color: Colors.white,
+  Widget build(BuildContext context) {
+    final typing = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final showQuestions = !sending && configured && !typing;
+    // Reversed list: [questions?] newest turn … oldest turn, intro, card.
+    final lead = showQuestions ? 1 : 0;
+    return Scaffold(
+      backgroundColor: Colors.white,
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 480),
           child: SafeArea(
             child: Column(
               children: [
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  padding: const EdgeInsets.fromLTRB(14, 8, 14, 6),
                   child: Row(
                     children: [
-                      IconButton(
-                        tooltip: tr('Back'),
-                        onPressed: () => Navigator.maybePop(context),
-                        icon: const Icon(Icons.chevron_left),
+                      Tooltip(
+                        message: tr('Back'),
+                        child: Material(
+                          color: Colors.white,
+                          shape: const CircleBorder(
+                            side: BorderSide(color: border, width: 1.5),
+                          ),
+                          child: InkWell(
+                            customBorder: const CircleBorder(),
+                            onTap: () => Navigator.maybePop(context),
+                            child: const SizedBox(
+                              width: 48,
+                              height: 48,
+                              child: Icon(
+                                Icons.chevron_left,
+                                color: navy,
+                                size: 30,
+                              ),
+                            ),
+                          ),
+                        ),
                       ),
-                      const Expanded(child: Brand()),
-                      IconButton(
-                        tooltip: tr('Clear chat history'),
-                        onPressed: sending || loading ? null : clear,
-                        icon: const Icon(Icons.delete_outline),
-                      ),
-                    ],
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Row(
-                    children: [
                       Expanded(
                         child: Text(
-                          tr('Report assistant'),
-                          style: TextStyle(
-                            fontWeight: FontWeight.w700,
+                          tr('Questions about the report'),
+                          textAlign: TextAlign.center,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w800,
                             color: navy,
                           ),
                         ),
                       ),
-                      DropdownButton<String>(
-                        value: language,
-                        underline: const SizedBox(),
-                        items: [
-                          DropdownMenuItem(
-                            value: 'auto',
-                            child: Text(tr('Auto language')),
-                          ),
-                          DropdownMenuItem(
-                            value: 'bn',
-                            child: Text(tr('বাংলা')),
-                          ),
-                          DropdownMenuItem(
-                            value: 'en',
-                            child: Text(tr('English')),
-                          ),
-                        ],
-                        onChanged: sending
-                            ? null
-                            : (v) => setState(() {
-                                language = v ?? 'auto';
-                                pendingId = null;
-                                pendingQuestion = null;
-                              }),
-                      ),
+                      const LanguageSwitch(),
                     ],
                   ),
                 ),
@@ -285,19 +453,46 @@ class _ReportChatState extends State<ReportChat> {
                       keyboardDismissBehavior:
                           ScrollViewKeyboardDismissBehavior.onDrag,
                       padding: const EdgeInsets.all(16),
-                      itemCount: turns.length + 1,
+                      itemCount: turns.length + 1 + lead,
                       itemBuilder: (context, index) {
+                        if (showQuestions && index == 0) return questions();
+                        index -= lead;
                         if (index == turns.length)
-                          return Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 16),
-                            child: Text(
-                              tr(
-                                widget.documentId == null
-                                    ? 'Ask about your saved reports. AI can make mistakes; verify values against the original.'
-                                    : 'Ask about this report. AI can make mistakes; verify values against the original.',
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (widget.documentId != null)
+                                reportCard(context),
+                              Text(
+                                tr(
+                                  widget.documentId == null
+                                      ? 'Ask about your saved reports. AI can make mistakes; verify values against the original.'
+                                      : 'Ask about this report. AI can make mistakes; verify values against the original.',
+                                ),
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  color: ink2,
+                                ),
                               ),
-                              style: const TextStyle(color: muted),
-                            ),
+                              if (turns.isNotEmpty)
+                                Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: TextButton.icon(
+                                    style: TextButton.styleFrom(
+                                      padding: EdgeInsets.zero,
+                                    ),
+                                    onPressed: sending || loading
+                                        ? null
+                                        : clear,
+                                    icon: const Icon(
+                                      Icons.delete_outline,
+                                      size: 18,
+                                    ),
+                                    label: Text(tr('Clear chat history')),
+                                  ),
+                                ),
+                              const SizedBox(height: 6),
+                            ],
                           );
                         final turn = turns[turns.length - 1 - index];
                         return Column(
@@ -318,23 +513,30 @@ class _ReportChatState extends State<ReportChat> {
                               ),
                             ),
                             for (final raw in (turn['sources'] as List? ?? []))
-                              TextButton(
-                                onPressed: () =>
-                                    Navigator.of(context).push<void>(
-                                      MaterialPageRoute(
-                                        builder: (_) => DocumentViewer(
-                                          id: raw['document_id'] as String,
-                                          tab: 1,
+                              Align(
+                                alignment: Alignment.centerLeft,
+                                child: TextButton(
+                                  onPressed: () =>
+                                      Navigator.of(context).push<void>(
+                                        MaterialPageRoute(
+                                          builder: (_) => DocumentViewer(
+                                            id: raw['document_id'] as String,
+                                            tab: 1,
+                                          ),
                                         ),
                                       ),
+                                  child: Text(
+                                    tr('Source: {value}').replaceAll(
+                                      '{value}',
+                                      tr(
+                                        '[${raw['label']}] ${raw['title']} · ${raw['date'] ?? 'Date not identified'}',
+                                      ),
                                     ),
-                                child: Text(
-                                  tr(
-                                    '[${raw['label']}] ${raw['title']} · ${raw['date'] ?? 'Date not identified'}',
+                                    style: const TextStyle(fontSize: 14),
                                   ),
                                 ),
                               ),
-                            const SizedBox(height: 12),
+                            const SizedBox(height: 8),
                           ],
                         );
                       },
@@ -359,9 +561,9 @@ class _ReportChatState extends State<ReportChat> {
                   ),
                 Container(
                   key: const ValueKey('chat-composer'),
-                  padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+                  padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
                   decoration: const BoxDecoration(
-                    border: Border(top: BorderSide(color: Color(0xFFE6ECF7))),
+                    border: Border(top: BorderSide(color: border, width: 1.5)),
                   ),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.end,
@@ -373,28 +575,72 @@ class _ReportChatState extends State<ReportChat> {
                           minLines: 1,
                           maxLines: 4,
                           maxLength: 2000,
+                          style: const TextStyle(fontSize: 17),
                           decoration: InputDecoration(
-                            hintText: tr('Message / আপনার প্রশ্ন'),
+                            hintText: tr('Your question'),
                             counterText: '',
+                            filled: true,
+                            fillColor: soft,
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 18,
+                              vertical: 16,
+                            ),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(30),
+                              borderSide: const BorderSide(
+                                color: Color(0xFFCFDBFF),
+                                width: 1.5,
+                              ),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(30),
+                              borderSide: const BorderSide(
+                                color: Color(0xFFCFDBFF),
+                                width: 1.5,
+                              ),
+                            ),
                           ),
                         ),
                       ),
-                      IconButton(
-                        tooltip: tr('Send message'),
-                        icon: const Icon(Icons.arrow_upward, color: blue),
-                        onPressed: loading || sending || !configured
-                            ? null
-                            : send,
+                      const SizedBox(width: 10),
+                      Tooltip(
+                        message: tr('Send message'),
+                        child: Opacity(
+                          opacity: loading || sending || !configured ? 0.5 : 1,
+                          child: Material(
+                            color: Colors.transparent,
+                            child: Ink(
+                              width: 58,
+                              height: 58,
+                              decoration: const BoxDecoration(
+                                shape: BoxShape.circle,
+                                gradient: LinearGradient(
+                                  colors: [purple, Color(0xFF1F7BFF)],
+                                ),
+                              ),
+                              child: InkWell(
+                                customBorder: const CircleBorder(),
+                                onTap: loading || sending || !configured
+                                    ? null
+                                    : send,
+                                child: const Icon(
+                                  Icons.send_rounded,
+                                  color: Colors.white,
+                                  size: 26,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
                       ),
                     ],
                   ),
                 ),
-                const BottomBar(tab: 1),
               ],
             ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }

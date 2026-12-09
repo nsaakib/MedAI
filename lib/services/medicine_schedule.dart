@@ -70,9 +70,9 @@ int? courseDays(String duration, DateTime starting) {
   return days <= 730 ? days : null;
 }
 
-bool countedForm(String form) =>
-    RegExp(r'^(?:tab\.?|tablet|tablets|cap\.?|capsule|capsules)$')
-        .hasMatch(rxText(form));
+bool countedForm(String form) => RegExp(
+  r'^(?:tab\.?|tablet|tablets|cap\.?|capsule|capsules|ট্যাবলেট|ক্যাপসুল)$',
+).hasMatch(rxText(form));
 
 // Frequency is not a dose: only use an explicit unit count.
 (int?, String) explicitDose(String frequency) {
@@ -104,8 +104,9 @@ int? dailyUnits(String frequency, int? confirmedDose) {
 int? mealDirection(String meal) {
   final s = rxText(meal);
   if (s.isEmpty ||
-      RegExp(r'^(?:with (?:food|meals?)|সাথে|খাবারের সাথে|no preference)$')
-          .hasMatch(s))
+      RegExp(
+        r'^(?:with (?:food|meals?)|সাথে|খাবারের সাথে|no preference)$',
+      ).hasMatch(s))
     return 0;
   final before = RegExp(
     r'\bbefore (?:food|meal|meals)\b|khabar age|খাবার আগে|খাওয়ার আগে|খাবারের আগে',
@@ -118,12 +119,18 @@ int? mealDirection(String meal) {
 }
 
 int? explicitMealOffset(String meal) {
-  final match = RegExp(r'\b(\d{1,3})\s*(minutes?|mins?|min|hours?|hrs?|hr)\b')
-      .firstMatch(rxText(meal));
+  final match = RegExp(
+    r'\b(\d{1,3})\s*(minutes?|mins?|min|hours?|hrs?|hr)\b',
+  ).firstMatch(rxText(meal));
   if (match == null) return null;
   final n = int.parse(match[1]!) * (match[2]!.startsWith('h') ? 60 : 1);
   return n > 0 && n <= 180 ? n : null;
 }
+
+/// Used when no before/after-meal minutes were entered (owner's decision,
+/// 2026-12-09): a before-meal dose rings 30 minutes before the meal, an
+/// after-meal dose 15 minutes after it. Entered minutes always win.
+const defaultBeforeMealMinutes = 30, defaultAfterMealMinutes = 15;
 
 Map<int, int>? mealSlotTimes(
   String frequency,
@@ -146,8 +153,10 @@ Map<int, int>? mealSlotTimes(
     return null;
   final offset = direction == 0
       ? 0
-      : explicitMealOffset(meal) ?? (direction < 0 ? before : after);
-  if (offset == null) return null;
+      : explicitMealOffset(meal) ??
+            (direction < 0
+                ? before ?? defaultBeforeMealMinutes
+                : after ?? defaultAfterMealMinutes);
   final slots = counts != null
       ? [
           for (var i = 0; i < 3; i++)
@@ -203,8 +212,9 @@ List<int>? proposedTimes(
 }
 
 bool isParacetamol(String name, String form) =>
-    RegExp(r'^(?:paracetamol|acetaminophen|napa|ace)(?:\s+\d+(?:\s*mg)?)?$')
-        .hasMatch(rxText(name)) ||
+    RegExp(
+      r'^(?:paracetamol|acetaminophen|napa|ace)(?:\s+\d+(?:\s*mg)?)?$',
+    ).hasMatch(rxText(name)) ||
     RegExp(r'^(?:paracetamol|acetaminophen)\b').hasMatch(rxText(name));
 
 int scheduleSection(int minute) => minute >= 300 && minute < 720

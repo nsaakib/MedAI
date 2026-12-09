@@ -65,14 +65,138 @@ class _ExtractionLiveState extends State<ExtractionLive> {
     }
   }
 
+  static const _fields = {
+    'Strength': 'strength',
+    'Dosage form': 'form',
+    'Frequency': 'frequency',
+    'Meal timing': 'meal',
+    'Duration': 'duration',
+    'Route': 'route',
+    'Special instructions': 'instruction',
+  };
+
+  Widget _candidate(BuildContext c, Map<String, dynamic> candidate) {
+    final name = candidate['name'].toString();
+    final evidence = candidate['evidence'] as String? ?? '';
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: border, width: 1.5),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x0F2060FF),
+            blurRadius: 14,
+            offset: Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Bubble(Icons.medication_outlined, size: 50),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  name.isEmpty ? tr('Unreadable name') : name,
+                  style: const TextStyle(
+                    fontSize: 21,
+                    fontWeight: FontWeight.w800,
+                    color: navy,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          gap(8),
+          const Align(
+            alignment: Alignment.centerLeft,
+            child: Pill('Needs your review', color: Colors.orange),
+          ),
+          gap(10),
+          for (final entry in _fields.entries)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 5),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    flex: 2,
+                    child: Text(
+                      tr(entry.key),
+                      style: const TextStyle(fontSize: 16, color: ink2),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    flex: 3,
+                    child: Builder(
+                      builder: (_) {
+                        final value = '${candidate[entry.value] ?? ''}';
+                        return Text(
+                          value.isEmpty ? tr('Not extracted') : value,
+                          style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: value.isEmpty
+                                ? FontWeight.w500
+                                : FontWeight.w700,
+                            color: value.isEmpty ? ink2 : navy,
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          if (evidence.isNotEmpty) ...[
+            gap(8),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: soft,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Text(
+                tr('Source text: {value}').replaceAll('{value}', evidence),
+                style: const TextStyle(fontSize: 15, color: navy, height: 1.4),
+              ),
+            ),
+          ],
+          gap(14),
+          ActionButton(
+            'Review, edit and save medicine',
+            icon: Icons.edit_outlined,
+            onTap: () => go(
+              c,
+              'medicine',
+              arguments: {
+                ...candidate,
+                'source_document_id': widget.documentId,
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext c) => AppFrame(
     back: true,
     title: tr('Medicines found'),
-    subtitle: tr('Check each field against the original image before saving.'),
     child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Text(
+          tr('Check each field against the original image before saving.'),
+          style: const TextStyle(fontSize: 17, color: ink2, height: 1.4),
+        ),
+        gap(14),
         rowTile(
           Icons.image_outlined,
           tr('View Original Prescription'),
@@ -86,14 +210,15 @@ class _ExtractionLiveState extends State<ExtractionLive> {
         ),
         if (busy)
           Padding(
-            padding: EdgeInsets.all(25),
+            padding: const EdgeInsets.all(25),
             child: Center(child: MedLoader(label: tr(stage))),
           ),
         if (error != null) ...[
           note(tr(error!)),
-          TextButton(
-            onPressed: busy ? null : extract,
-            child: Text(tr('Retry extraction')),
+          SoftButton(
+            'Retry extraction',
+            icon: Icons.refresh,
+            onTap: busy ? null : extract,
           ),
         ],
         if (result != null) ...[
@@ -106,78 +231,22 @@ class _ExtractionLiveState extends State<ExtractionLive> {
               ),
             ),
           for (final raw in result!['candidates'] as List? ?? [])
-            Builder(
-              builder: (context) {
-                final candidate = Map<String, dynamic>.from(raw);
-                return Tile(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        tr(
-                          candidate['name'].toString().isEmpty
-                              ? 'Unreadable name'
-                              : candidate['name'],
-                        ),
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 15,
-                        ),
-                      ),
-                      gap(8),
-                      for (final entry in {
-                        'Strength': 'strength',
-                        'Dosage form': 'form',
-                        'Frequency': 'frequency',
-                        'Meal timing': 'meal',
-                        'Duration': 'duration',
-                        'Route': 'route',
-                        'Special instructions': 'instruction',
-                      }.entries)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 5),
-                          child: Text(
-                            tr(
-                              '${entry.key}: ${candidate[entry.value].toString().isEmpty ? 'Not extracted' : candidate[entry.value]}',
-                            ),
-                            style: const TextStyle(fontSize: 12),
-                          ),
-                        ),
-                      if ((candidate['evidence'] as String? ?? '').isNotEmpty)
-                        small(tr('Source text: ${candidate['evidence']}')),
-                      gap(10),
-                      Pill(tr('Needs your review'), color: Colors.orange),
-                      TextButton(
-                        onPressed: () => go(
-                          c,
-                          'medicine',
-                          arguments: {
-                            ...candidate,
-                            'source_document_id': widget.documentId,
-                          },
-                        ),
-                        child: Text(tr('Review, edit and save medicine →')),
-                      ),
-                    ],
-                  ),
-                );
-              },
-            ),
+            _candidate(c, Map<String, dynamic>.from(raw)),
         ],
-        gap(12),
-        ActionButton(
-          tr('Enter manually'),
-          icon: Icons.edit_outlined,
+        gap(8),
+        SoftButton(
+          'Enter manually',
+          icon: Icons.edit_note,
           onTap: () => go(
             c,
             'medicine',
             arguments: {'source_document_id': widget.documentId},
           ),
         ),
-        gap(12),
-        TextButton(
-          onPressed: () => go(c, 'today'),
-          child: Text(tr('Open medicine list →')),
+        SoftButton(
+          'Open medicine list',
+          icon: Icons.list_alt,
+          onTap: () => go(c, 'today'),
         ),
       ],
     ),

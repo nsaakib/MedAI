@@ -38,8 +38,8 @@ class EmergencySosEntry extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: () => go(context, 'ambulance-sos'),
-          child: const Padding(
-            padding: EdgeInsets.all(16),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
             child: Row(
               children: [
                 CircleAvatar(
@@ -63,7 +63,9 @@ class EmergencySosEntry extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        'Emergency Ambulance',
+                        bangla
+                            ? 'বিপদে এখানে চাপুন'
+                            : 'Emergency Ambulance · Press in an emergency',
                         style: TextStyle(
                           fontFamily: 'Inter',
                           fontSize: 15,
@@ -73,11 +75,6 @@ class EmergencySosEntry extends StatelessWidget {
                       ),
                     ],
                   ),
-                ),
-                Icon(
-                  Icons.arrow_forward_rounded,
-                  color: Colors.white,
-                  size: 30,
                 ),
               ],
             ),

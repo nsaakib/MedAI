@@ -18,6 +18,9 @@ import 'services/api.dart';
 import 'services/vault.dart';
 import 'services/reminders.dart';
 import 'services/medicine_schedule.dart';
+import 'services/dose_groups.dart';
+import 'services/dose_tracking.dart';
+import 'services/dose_alarm_bridge.dart';
 import 'services/purchase_math.dart';
 import 'services/retailer_session.dart';
 
@@ -25,7 +28,15 @@ String identifier() => List.generate(
   16,
   (_) => Random.secure().nextInt(256).toRadixString(16).padLeft(2, '0'),
 ).join();
-String money(int minor) => '৳${(minor / 100).toStringAsFixed(2)}';
+String money(int minor) {
+  final text = '৳${(minor / 100).toStringAsFixed(2)}';
+  if (UiLanguage.locale.value.languageCode != 'bn') return text;
+  return text.replaceAllMapped(
+    RegExp(r'\d'),
+    (m) => '০১২৩৪৫৬৭৮৯'[int.parse(m[0]!)],
+  );
+}
+
 int? minorAmount(String value) {
   if (!RegExp(r'^\d{1,7}(\.\d{1,2})?$').hasMatch(value.trim())) return null;
   return (double.parse(value.trim()) * 100).round();
@@ -209,7 +220,98 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
           for (final m in medicines)
             if (m.verified) m.id: m.name,
         },
+        describe: describeDoseAlarm,
       );
+
+  /// Marks every medicine of one grouped alarm as taken for [day], as the
+  /// round pop-up and the Home screen do. Returns how many doses were added.
+  Future<int> takeDoses(Iterable<String> reminderIds, DateTime day) async {
+    final rows = <Map<String, dynamic>>[];
+    for (final id in reminderIds) {
+      final r = reminders.where((x) => x['id'] == id).firstOrNull;
+      if (r == null || !activeScheduledDose(r, day)) continue;
+      final verified = medicines.any(
+        (m) => m.id == r['medicine_id'] && m.verified,
+      );
+      final key = scheduledDoseKey(id, day);
+      if (!verified || doses.any((d) => d['scheduled_key'] == key)) continue;
+      if (doses.length + rows.length >= 5000) break;
+      rows.add({
+        'id': identifier(),
+        'medicine_id': r['medicine_id'],
+        'logged_at': DateTime.now().toUtc().toIso8601String(),
+        'scheduled_key': key,
+      });
+    }
+    if (rows.isEmpty) return 0;
+    doses.addAll(rows);
+    try {
+      await commit();
+    } catch (_) {
+      doses.removeWhere(rows.contains);
+      emit();
+      rethrow;
+    }
+    return rows.length;
+  }
+
+  /// Applies "Taken" taps made on the alarm screen while the app was closed.
+  Future<void> applyAlarmTaps() async {
+    if (!signedIn) return;
+    final taps = await DoseAlarmBridge.pending();
+    if (taps.isEmpty) return;
+    for (final t in taps) {
+      final day = DateTime.tryParse(t.day);
+      if (day != null) {
+        await takeDoses(t.ids, DateTime.utc(day.year, day.month, day.day));
+      }
+    }
+    await DoseAlarmBridge.clear(taps.length);
+  }
+
+  /// Text for one grouped alarm: the notification and the round pop-up.
+  DoseText describeDoseAlarm(
+    List<Map<String, dynamic>> rows,
+    int hour,
+    int minute,
+  ) {
+    final bangla = UiLanguage.locale.value.languageCode == 'bn';
+    final members = [
+      for (final r in rows)
+        if (medicines.where((m) => m.id == r['medicine_id']).firstOrNull
+            case final m?)
+          m,
+    ];
+    final slot = doseSlotLabel(hour * 60 + minute, [
+      for (final m in members) doseMealDirection(m.meal),
+    ], bangla: bangla);
+    final clock = doseClock(hour, minute, bangla: bangla);
+    final lines = [
+      for (final m in members)
+        [m.name, m.strength].where((x) => x.trim().isNotEmpty).join(' '),
+    ];
+    return (
+      title: bangla ? 'ওষুধ খাওয়ার সময় · $clock' : 'Medicine time · $clock',
+      body: '$slot: ${lines.join(', ')}',
+      popup: <String, Object>{
+        'heading': bangla ? 'ওষুধ খাওয়ার সময়' : 'Time for your medicine',
+        'clock': clock,
+        'slot': slot,
+        'medicines': lines,
+        'count': bangla
+            ? 'এই অ্যালার্মে ${bnDigits('${lines.length}')}টি ওষুধ'
+            : '${lines.length} ${lines.length == 1 ? 'medicine' : 'medicines'} in this alarm',
+        'stop': bangla ? 'বন্ধ' : 'Stop',
+        'taken': bangla ? 'খেয়েছি' : 'Taken',
+        'takenDone': bangla ? 'খাওয়া হয়েছে' : 'Taken',
+        'stoppedTitle': bangla ? 'অ্যালার্ম বন্ধ' : 'Alarm stopped',
+        'stoppedBody': bangla
+            ? 'ওষুধ এখনো খাওয়া হয়নি। খেলে নিচের বোতাম চাপুন।'
+            : 'Not taken yet. Tap below once you take them.',
+        'takeNow': bangla ? 'এখন খেয়েছি' : 'Taken now',
+      },
+    );
+  }
 
   final vitals = <Map<String, dynamic>>[],
       doses = <Map<String, dynamic>>[],
@@ -315,10 +417,12 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> initialize() async {
     await UiLanguage.initialize();
+    await UiLanguage.loadTextSize();
     language = UiLanguage.locale.value.languageCode == 'bn'
         ? 'Bangla'
         : 'English';
     WidgetsBinding.instance.addObserver(this);
+    DoseAlarmBridge.listen(() => applyAlarmTaps().catchError((Object _) {}));
     _observing = true;
     _retry = Timer.periodic(const Duration(seconds: 30), (_) {
       if (signedIn &&
@@ -414,9 +518,17 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       'base_url': Api.baseUrl,
     });
     if (cache == null) {
+      final chosen = UiLanguage.locale.value.languageCode;
       final remote = await api.request('GET', '/state');
       hydrate(Map<String, dynamic>.from(remote['state']));
       version = remote['version'];
+      if (fullName != null) {
+        // A new account starts with the server's default language; keep the
+        // one the person picked on this phone before signing up.
+        language = chosen == 'bn' ? 'Bangla' : 'English';
+        UiLanguage.use(language);
+        pendingEvent = identifier();
+      }
       await persist();
     }
     await sync();
@@ -532,6 +644,9 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
         ..addAll(local);
       needsSignIn = false;
       await persist();
+      try {
+        await applyAlarmTaps();
+      } catch (_) {}
       try {
         await _replenishReminderWindow();
       } catch (_) {}
@@ -895,6 +1010,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       unawaited(
         sync()
+            .then((_) => applyAlarmTaps())
             .then((_) => _replenishReminderWindow())
             .catchError((Object _) {}),
       );

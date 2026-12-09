@@ -21,6 +21,24 @@ class UiLanguage {
     await _storage.write(key: 'medai_ui_language', value: code);
     use(code);
   }
+
+  /// Text size chosen in Profile, on top of the phone's own setting.
+  /// Larger by default, so older users can read without changing anything.
+  static const textSizes = [1.0, 1.15, 1.3];
+  static final textSize = ValueNotifier<double>(1.15);
+  static Future<void> loadTextSize() async {
+    try {
+      final saved = double.tryParse(
+        await _storage.read(key: 'medai_text_size') ?? '',
+      );
+      if (saved != null && textSizes.contains(saved)) textSize.value = saved;
+    } catch (_) {}
+  }
+
+  static Future<void> saveTextSize(double value) async {
+    textSize.value = value;
+    await _storage.write(key: 'medai_text_size', value: '$value');
+  }
 }
 
 T tr<T extends String?>(T value) {
@@ -35,11 +53,23 @@ T tr<T extends String?>(T value) {
     var index = 0;
     return _bangla[entry.key]!.replaceAllMapped(
           RegExp(r'\{value\}'),
-          (_) => match.group(++index) ?? '',
+          (_) => _fill(match.group(++index) ?? ''),
         )
         as T;
   }
   return value;
+}
+
+/// A value placed into a Bangla template: plain numbers get Bangla digits and
+/// known phrases are translated. Names (e.g. "Napa 500mg") stay as written.
+String _fill(String value) {
+  if (RegExp(r'^[\d.,/]+$').hasMatch(value)) {
+    return value.replaceAllMapped(
+      RegExp(r'\d'),
+      (m) => '০১২৩৪৫৬৭৮৯'[int.parse(m[0]!)],
+    );
+  }
+  return _bangla[value] ?? value;
 }
 
 final _templates = <String, RegExp>{
@@ -471,7 +501,7 @@ const _primaryBangla = <String, String>{
   "LOCAL SANDBOX · Use fictional details only. No real ambulance, calls or SMS.":
       "স্থানীয় পরীক্ষামূলক পরিবেশ · শুধু কাল্পনিক তথ্য দিন। প্রকৃত অ্যাম্বুলেন্স, কল বা এসএমএস নয়।",
   "Lab Report": "ল্যাব রিপোর্ট",
-  "Lab report trends": "ল্যাব রিপোর্টের প্রবণতা",
+  "Lab report trends": "ল্যাব রিপোর্টের ধারা",
   "Lab reports": "ল্যাব রিপোর্ট",
   "Last checked: {value}": "সর্বশেষ দেখা হয়েছে: {value}",
   "Last recorded {value}": "সর্বশেষ নথিভুক্ত {value}",
@@ -1463,6 +1493,333 @@ const _moreBangla = <String, String>{
   "immediate": "তাৎক্ষণিক",
   "delayed": "বিলম্বিত",
 };
+const _redesignBangla = <String, String>{
+  "Your health, in one place": "আপনার স্বাস্থ্য, এক জায়গায়",
+  "Sign in": "সাইন ইন",
+  "New account": "নতুন অ্যাকাউন্ট",
+  "Show": "দেখান",
+  "Hide": "লুকান",
+
+  "Arogga cart assistant": "Arogga কার্ট সহকারী",
+  "Medicine {value}/{value} · {value} added":
+      "ওষুধ {value}/{value} · {value}টি যোগ",
+  "See list": "তালিকা দেখুন",
+  "Medicines in this order": "এই অর্ডারের ওষুধ",
+  "Added": "যোগ হয়েছে",
+  "Not added yet": "এখনো যোগ হয়নি",
+  "Real Arogga page · inside the app": "Arogga-র আসল পাতা · অ্যাপের ভেতরে",
+
+  "Settings (chat)": "সেটিং",
+
+  "See the original writing of the report": "রিপোর্টের আসল লেখা দেখুন",
+  "Your question": "আপনার প্রশ্ন",
+  "AI can make mistakes · not a replacement for a doctor's advice":
+      "এআই ভুল করতে পারে · এটি ডাক্তারের পরামর্শের বিকল্প নয়",
+
+  "Medicine name and strength": "ওষুধের নাম ও শক্তি",
+  "Save and turn on alarm": "সংরক্ষণ ও অ্যালার্ম চালু",
+
+  "Add report / prescription": "রিপোর্ট / প্রেসক্রিপশন যোগ",
+  "1 · Photo": "১ · ছবি",
+  "2 · Reading": "২ · পড়া",
+  "3 · Check": "৩ · মিলিয়ে নিন",
+  "With the camera": "ক্যামেরা দিয়ে",
+  "Take from a file": "ফাইল থেকে নিন",
+  "JPG or PNG picture": "JPG বা PNG ছবি",
+  "What is it?": "কোন কাগজ?",
+  "Bangla (writing)": "বাংলা",
+  "English (writing)": "ইংরেজি",
+  "Both": "দুটোই",
+
+  "Assalamu alaikum! Ask about your health, reports or medicines.":
+      "আসসালামু আলাইকুম! আপনার স্বাস্থ্য, রিপোর্ট বা ওষুধ নিয়ে প্রশ্ন করুন।",
+  "your report": "আপনার রিপোর্ট",
+  "not a replacement for a doctor's advice":
+      "এটি ডাক্তারের পরামর্শের বিকল্প নয়",
+  "Do not wait with these symptoms": "এই লক্ষণ থাকলে দেরি করবেন না",
+  "Chest pain, trouble breathing or fainting: get help now.":
+      "বুকে ব্যথা, শ্বাসকষ্ট বা অজ্ঞান হলে এখনই সাহায্য নিন।",
+  "Emergency help": "জরুরি সাহায্য",
+
+  "Answer received": "উত্তর এসেছে",
+  "More information needed": "আরও তথ্য দরকার",
+  "Withdrawn": "তুলে নেওয়া হয়েছে",
+  "Being reviewed": "দেখা হচ্ছে",
+  "Sent": "পাঠানো হয়েছে",
+  "Sent: {value}": "পাঠানো: {value}",
+  "{value} papers": "{value}টি কাগজ",
+
+  "Search": "খুঁজুন",
+  "Source: {value}": "সূত্র: {value}",
+  "Read all": "পুরোটা পড়ুন",
+  "Keep offline": "অফলাইনে রাখুন",
+  "Saved offline": "অফলাইনে রাখা আছে",
+  "Could not search online. Check the connection, or keep a copy offline while connected.":
+      "অনলাইনে খোঁজা গেল না। ইন্টারনেট দেখুন, অথবা ইন্টারনেট থাকা অবস্থায় একটি কপি অফলাইনে রাখুন।",
+
+  "Medicine (problem)": "মেডিসিন",
+  "Heart disease": "হৃদরোগ",
+  "Bones": "হাড়",
+  "Chamber: {value}": "চেম্বার: {value}",
+  "Call chamber": "চেম্বারে ফোন",
+  "No doctors for this problem in the list yet.":
+      "এই সমস্যার ডাক্তার এখনও তালিকায় নেই।",
+
+  "Enough": "যথেষ্ট আছে",
+  "No price yet": "দাম নেই",
+  "Total cost": "মোট খরচ",
+  "Not known yet": "এখনও জানা নেই",
+  "Update prices from Arogga": "Arogga থেকে দাম আনুন",
+
+  "+ Enter today's reading": "+ আজকের মাপ লিখুন",
+
+  "Breakfast (meal)": "নাশতা",
+  "Lunch (meal)": "দুপুর",
+  "Dinner (meal)": "রাত",
+
+  "Earlier {value} → now {value}": "আগের বার {value} → এখন {value}",
+  "{value} · only one report": "{value} · একটাই রিপোর্ট",
+  "Undated": "তারিখ নেই",
+
+  "Small": "ছোট",
+  "Medium": "মাঝারি",
+  "{value} text": "{value} লেখা",
+  "Personal details and papers": "ব্যক্তিগত তথ্য ও কাগজ",
+  "Emergency contact, blood group, private files":
+      "জরুরি যোগাযোগ, রক্তের গ্রুপ, গোপন ফাইল",
+  "Care team requests": "কেয়ার টিমের অনুরোধ",
+  "Sent requests and replies": "পাঠানো অনুরোধ ও উত্তর",
+  "Alarms and meal times": "অ্যালার্ম ও খাবারের সময়",
+  "Set when medicines ring together": "একসাথে বাজার সময় ঠিক করুন",
+  "Copy my record": "আমার রেকর্ড কপি করুন",
+  "All your information in one file": "সব তথ্য এক ফাইলে",
+  "Everything is synced · Sync now": "সব তথ্য সিঙ্ক হয়েছে · এখন সিঙ্ক করুন",
+  "Add a new report": "নতুন রিপোর্ট যোগ করুন",
+
+  "Alarms": "অ্যালার্ম",
+  "Tap a time to change it.": "সময় বদলাতে চাপুন।",
+  "Tap a time to change it. Before meals = {value} minutes before, after meals = {value} minutes after (can be changed).":
+      "সময় বদলাতে চাপুন। খাবারের আগে = {value} মিনিট আগে, পরে = {value} মিনিট পরে (বদলানো যায়)।",
+  "Rings together": "একসাথে বাজবে",
+  "One alarm for all medicines at the same time":
+      "একই সময়ের সব ওষুধের জন্য একটাই অ্যালার্ম",
+  "No alarms yet. Alarms are made when you add a medicine.":
+      "এখনও কোনো অ্যালার্ম নেই। ওষুধ যোগ করলে অ্যালার্ম তৈরি হয়।",
+  "Rings even when the phone is on silent": "ফোন সাইলেন্টে থাকলেও বাজবে",
+  "The first time, the phone asks for permission — tap \"Allow\".":
+      "প্রথমবার ফোন অনুমতি চাইবে — \"অনুমতি দিন\" চাপুন।",
+  "Allow alarms": "অ্যালার্মের অনুমতি",
+
+  "My medicines": "আমার ওষুধ",
+
+  "Pressure, sugar, report trends": "প্রেশার, সুগার, রিপোর্টের ধারা",
+  "Work it out before buying": "কেনার আগে হিসাব",
+  "Nearby care": "কাছের চিকিৎসা",
+  "Doctors and pharmacies": "ডাক্তার ও ফার্মেসি",
+  "Checked information": "যাচাই করা তথ্য",
+  "News on your requests": "আপনার অনুরোধের খবর",
+  "Alarm settings": "অ্যালার্ম সেটিং",
+  "Set your meal times": "খাবারের সময় ঠিক করুন",
+  "See a doctor": "ডাক্তার দেখান",
+  "Specialists, chamber hours": "বিশেষজ্ঞ, চেম্বারের সময়",
+  "More in Med.ai": "Med.ai-তে আরও",
+  "{value} medicines — one alarm rings once":
+      "{value}টি ওষুধ — একসাথে একবারই বাজবে",
+  "No medicine times yet. Add a medicine to get alarms.":
+      "এখনও কোনো ওষুধের সময় নেই। অ্যালার্ম পেতে ওষুধ যোগ করুন।",
+
+  "When do you eat?": "আপনি কখন খান?",
+  "Set": "সেট করুন",
+  "Tap a time to change it. Before meals and after meals use the offsets you set.":
+      "সময় বদলাতে চাপুন। খাবারের আগে ও পরের সময় আপনার দেওয়া ব্যবধান অনুযায়ী হবে।",
+  "Good morning": "শুভ সকাল",
+  "Good afternoon": "শুভ দুপুর",
+  "Good evening": "শুভ সন্ধ্যা",
+  "{value} medicine times today": "আজ {value} বার ওষুধ খাওয়ার সময় আছে",
+  "{value}/{value} taken": "{value}/{value} খাওয়া হয়েছে",
+  "Questions about the report": "রিপোর্ট নিয়ে প্রশ্ন",
+  "Is this bad?": "এটা কি খারাপ?",
+  "What should I ask my doctor?": "ডাক্তারকে কী জিজ্ঞেস করব?",
+  "Compare with my earlier report": "আগের রিপোর্টের সাথে তুলনা করুন",
+  "Language of the writing": "লেখার ভাষা",
+  "Take the photo in good light with the whole paper in the frame.":
+      "পরিষ্কার আলোয়, পুরো কাগজ ফ্রেমে রেখে ছবি তুলুন।",
+  "Care team": "কেয়ার টিম",
+  "My requests": "আমার অনুরোধ",
+  "New request": "নতুন অনুরোধ",
+  "Only the papers you select are sent.": "শুধু বাছাই করা কাগজই পাঠানো হবে।",
+  "Health information": "স্বাস্থ্য তথ্য",
+  "Checked sources, with the exact passage shown.":
+      "যাচাই করা সূত্র, মূল লেখাসহ।",
+  "High blood pressure": "উচ্চ রক্তচাপ",
+  "Food and nutrition": "খাবার ও পুষ্টি",
+  "Medicine rules": "ওষুধের নিয়ম",
+  "Doctor": "ডাক্তার",
+  "Pharmacy": "ফার্মেসি",
+  "What is the problem?": "কোন সমস্যা?",
+  "Heart": "হার্ট",
+  "Diabetes": "ডায়াবেটিস",
+  "Kidney": "কিডনি",
+  "Children": "শিশু",
+  "Brain and nerves": "মস্তিষ্ক ও স্নায়ু",
+  "Ear, nose, throat": "নাক, কান, গলা",
+  "General medicine": "সাধারণ রোগ",
+  "See all doctors": "সব ডাক্তার দেখুন",
+  "Doctor details come from the bundled directory. Call the chamber to confirm times.":
+      "ডাক্তারের তথ্য অ্যাপের তালিকা থেকে। সময় নিশ্চিত করতে চেম্বারে ফোন করুন।",
+  "Search near me": "আমার কাছাকাছি খুঁজুন",
+  "Distance is measured in a straight line, so the road may be a little longer.":
+      "দূরত্ব সোজা লাইনে মাপা — রাস্তায় একটু বেশি হতে পারে।",
+  "1 · Prices": "১ · দাম",
+  "2 · Budget": "২ · বাজেট",
+  "3 · Buy": "৩ · কিনুন",
+  "The price of what you need to finish the course. Quantities are calculated for you.":
+      "কোর্স শেষ করতে যত লাগবে, তার দাম। পরিমাণ নিজে থেকে হিসাব করা।",
+  "Need {value}": "লাগবে {value}টি",
+  "See cheaper brands": "কম দামের ব্র্যান্ড দেখুন",
+  "Buy from a nearby pharmacy": "কাছের ফার্মেসি থেকে কিনুন",
+  "Pressure": "প্রেশার",
+  "Sugar": "সুগার",
+  "Weight": "ওজন",
+  "Pulse": "পালস",
+  "Latest": "সর্বশেষ",
+  "{value} days ago": "{value} দিন আগে",
+  "Last {value} readings": "শেষ {value}টি মাপ",
+  "Enter today's reading": "+ আজকের মাপ লিখুন",
+  "Upper (systolic)": "ওপরের (সিস্টোলিক)",
+  "Lower (diastolic)": "নিচের (ডায়াস্টোলিক)",
+  "New reading ({value})": "নতুন মাপ ({value})",
+  "Your name": "আপনার নাম",
+  "Change": "বদলান",
+  "Time for your medicine": "ওষুধ খাওয়ার সময় হয়েছে",
+  "One alarm for medicines due together": "একসাথের ওষুধের জন্য একটাই অ্যালার্ম",
+  "{value} · Taken": "{value} · খেয়েছেন",
+  "{value} · Missed": "{value} · বাদ গেছে",
+  "Reading saved": "মাপ লেখা হয়েছে",
+  "Document added": "নতুন কাগজ যোগ হয়েছে",
+  "Document waiting to upload": "কাগজ আপলোডের অপেক্ষায়",
+  "Today": "আজ",
+  "Yesterday": "গতকাল",
+  "This week": "এই সপ্তাহে",
+  "{value} / {value} times taken": "{value} / {value} বার খেয়েছেন",
+  "Full bar = all medicines taken. Red = some were missed.":
+      "পুরো বার = সব ওষুধ খাওয়া হয়েছে। লাল = কোনোটা বাদ গেছে।",
+  "Your taken doses, readings and documents will appear here.":
+      "খাওয়া ওষুধ, মাপ আর কাগজপত্র এখানে দেখাবে।",
+  "My reports": "আমার রিপোর্ট",
+  "Reports and prescriptions in one place":
+      "রিপোর্ট ও প্রেসক্রিপশন এক জায়গায়",
+  "All": "সব",
+  "Prescriptions": "প্রেসক্রিপশন",
+  "All reports are saved safely": "সব রিপোর্ট নিরাপদে সেভ হয়েছে",
+  "Some reports are waiting to upload": "কিছু রিপোর্ট আপলোডের অপেক্ষায়",
+  "See results": "ফলাফল দেখুন",
+  "Ask AI": "এআই-কে জিজ্ঞেস",
+  "New medicine": "নতুন ওষুধ",
+  "Meal times and alarms": "খাবারের সময় ও অ্যালার্ম",
+  "{value} left": "{value}টি বাকি",
+  "{value} left · {value} more days": "{value}টি বাকি · আরও {value} দিন",
+  "Buy": "কিনুন",
+  "More options": "আরও",
+  "{value} medicine": "{value}টি ওষুধ",
+  "Profile": "প্রোফাইল",
+  "Type": "ধরন",
+  "Tablet": "ট্যাবলেট",
+  "Capsule": "ক্যাপসুল",
+  "Syrup": "সিরাপ",
+  "When to take it? (tap to choose)": "কখন খাবেন? (চাপ দিয়ে বেছে নিন)",
+  "Noon": "দুপুর",
+  "This prescription uses four times a day. Edit it under More details.":
+      "এই প্রেসক্রিপশনে দিনে চারবার আছে। \"প্রেসক্রিপশনের আরও তথ্য\" অংশে বদলান।",
+  "Meals": "খাবার",
+  "Before meals": "খাবারের আগে",
+  "After meals": "খাবারের পরে",
+  "How many each time?": "প্রতিবার কয়টা?",
+  "{value} each time": "{value}টি",
+  "For how long?": "কত দিন খাবেন?",
+  "Not set": "দেওয়া হয়নি",
+  "{value} days": "{value} দিন",
+  "{value} weeks": "{value} সপ্তাহ",
+  "{value} months": "{value} মাস",
+  "days": "দিন",
+  "weeks": "সপ্তাহ",
+  "months": "মাস",
+  "✓ Yes": "✓ হ্যাঁ",
+  "No": "না",
+  "Less": "কমান",
+  "More": "বাড়ান",
+  "Total needed, calculated for you": "মোট লাগবে — নিজে থেকে হিসাব",
+  "{value} units": "{value}টি",
+  "{value} a day × {value} days": "দিনে {value}টি × {value} দিন",
+  "Use this number": "এই সংখ্যাটি নিন",
+  "Total quantity (calculated)": "মোট সংখ্যা (হিসাব করা)",
+  "More details from the prescription": "প্রেসক্রিপশনের আরও তথ্য",
+  "No fixed course length, so enter the quantity yourself.":
+      "কত দিন খাবেন ঠিক করা নেই, তাই সংখ্যাটি নিজে লিখুন।",
+  "To calculate the total, choose the times and the amount per dose.":
+      "মোট হিসাব করতে সময় আর প্রতিবারের পরিমাণ বেছে নিন।",
+  "Text size": "লেখার আকার",
+  "Normal": "সাধারণ",
+  "Large": "বড়",
+  "Extra large": "আরও বড়",
+  "Listen": "শুনুন",
+  "This phone has no Bangla voice. Install one in Settings → Text-to-speech.":
+      "এই ফোনে বাংলা কণ্ঠ নেই। সেটিংস → Text-to-speech থেকে ইনস্টল করুন।",
+  "Read aloud is not available on this phone.":
+      "এই ফোনে পড়ে শোনানো যাচ্ছে না।",
+  "Tap and speak": "চাপ দিয়ে বলুন",
+  "Today's medicines": "আজকের ওষুধ",
+  "Mark all taken": "সব খাওয়া হয়েছে",
+  "All taken": "সব খাওয়া হয়েছে ✓",
+  "Next alarm": "পরের অ্যালার্ম",
+  "See all medicines": "সব ওষুধ দেখুন",
+  "{value} medicines": "{value}টি ওষুধ",
+  "Saved as taken.": "খাওয়া হয়েছে বলে রাখা হলো।",
+  "One alarm rings for all medicines at the same time.":
+      "একই সময়ের সব ওষুধের জন্য একটাই অ্যালার্ম বাজবে।",
+  "Alarms by time": "সময় অনুযায়ী অ্যালার্ম",
+
+  "{value} km · straight line": "{value} কিমি · সোজা দূরত্ব",
+  "Dhanmondi, Dhaka": "ধানমন্ডি, ঢাকা",
+  "Location is sent only for this search, not saved to your patient record. Listings do not confirm medicine stock.":
+      "লোকেশন শুধু এই খোঁজার জন্য পাঠানো হয়, আপনার রোগীর তথ্যে রাখা হয় না। তালিকা দেখে ওষুধ আছে কিনা নিশ্চিত হওয়া যায় না।",
+  "My details": "আমার তথ্য",
+  "Frequency": "কতবার",
+  "Review, edit and save medicine": "ওষুধ যাচাই, ঠিক ও সংরক্ষণ করুন",
+  "Open medicine list": "ওষুধের তালিকা খুলুন",
+  "Address": "ঠিকানা",
+  "Medicine alarms follow your meal times. Tap a time to change it.":
+      "ওষুধের অ্যালার্ম খাবারের সময় দেখে বাজবে। সময় বদলাতে চাপুন।",
+  "Breakfast must come before lunch, and lunch before dinner.":
+      "নাশতা দুপুরের খাবারের আগে, আর দুপুরের খাবার রাতের খাবারের আগে হতে হবে।",
+  "Use minutes from 1 to 180, or leave blank.":
+      "১ থেকে ১৮০ মিনিট লিখুন, অথবা খালি রাখুন।",
+  "Hello": "আসসালামু আলাইকুম",
+  "{value} kept their previous times and need review.":
+      "{value}টি আগের সময়েই আছে, একবার দেখে নিন।",
+  "Blank = 30 minutes": "খালি রাখলে ৩০ মিনিট",
+  "Blank = 15 minutes": "খালি রাখলে ১৫ মিনিট",
+  "1 km": "১ কিমি",
+  "3 km": "৩ কিমি",
+  "5 km": "৫ কিমি",
+  "Pharmacies could not be loaded. Check the connection and try again.":
+      "ফার্মেসির তালিকা আনা যায়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন।",
+  "Checking {value}/{value} · {value}":
+      "দাম দেখা হচ্ছে {value}/{value} · {value}",
+  "Prices saved for {value} medicines. Other entries were kept.":
+      "{value}টি ওষুধের দাম সংরক্ষণ হয়েছে। বাকিগুলো আগের মতো আছে।",
+  "Checking the Arogga price…": "Arogga-তে দাম দেখা হচ্ছে…",
+  "Not found on Arogga": "Arogga-তে পাওয়া যায়নি",
+  "Arogga: {value} each · {value}": "Arogga: প্রতিটি {value} · {value}",
+  "Your medicine: {value} each": "আপনার ওষুধ: প্রতিটি {value}",
+  "Cheaper than yours": "আপনার ওষুধের চেয়ে সস্তা",
+  "Could not check the price now": "এখন দাম দেখা গেল না",
+  "Check prices again": "আবার দাম দেখুন",
+  "Estimated price": "আনুমানিক দাম",
+  "Medicines": "ওষুধ",
+  "Delayed release": "ধীরে কাজ শুরু করে (ডিলেড রিলিজ)",
+  "Regular release": "সাধারণ",
+};
 const _bangla = <String, String>{
   "Sign in before saving medicine details.":
       "ওষুধের তথ্য সংরক্ষণের আগে সাইন ইন করুন।",
@@ -1527,4 +1884,5 @@ const _bangla = <String, String>{
       "অন্যান্য মেডিকেল রিপোর্ট (Other medical report)",
   ..._primaryBangla,
   ..._moreBangla,
+  ..._redesignBangla,
 };

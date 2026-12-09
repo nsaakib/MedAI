@@ -2,14 +2,50 @@ package com.example.med_ai
 
 import android.content.Intent
 import android.net.Uri
+import android.os.Bundle
 import android.speech.RecognizerIntent
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import java.util.Locale
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 import io.flutter.embedding.android.FlutterActivity
 
 class MainActivity : FlutterActivity() {
-private var medaiSpeechResult: MethodChannel.Result? = null
+    companion object {
+        private var alarmChannel: MethodChannel? = null
+
+        /** "Taken" was tapped on the round alarm screen: the app saves it if it is running. */
+        fun alarmTaken() {
+            alarmChannel?.invokeMethod("taken", null)
+        }
+    }
+
+    private var medaiSpeechResult: MethodChannel.Result? = null
+    private var speaker: TextToSpeech? = null
+    private var voiceChannel: MethodChannel? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // Not again when Android recreates the screen (rotation, low memory).
+        if (savedInstanceState == null) openDoseAlarm(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openDoseAlarm(intent)
+    }
+
+    /** A medicine alarm (its full-screen intent, or a tap on it) opens the round Stop / Taken screen. */
+    private fun openDoseAlarm(intent: Intent?) {
+        val payload = intent?.getStringExtra("payload") ?: return
+        if (intent.action != "SELECT_NOTIFICATION" || !payload.startsWith("medai-dose:")) return
+        startActivity(Intent(this, DoseAlarmActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION)
+            .putExtra(DoseAlarmActivity.EXTRA_PAYLOAD, payload)
+            .putExtra(DoseAlarmActivity.EXTRA_NOTIFICATION, intent.getIntExtra("notificationId", -1)))
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -28,8 +64,46 @@ private var medaiSpeechResult: MethodChannel.Result? = null
                     result.success(false)
                 }
             }
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "medai/voice")
-            .setMethodCallHandler { call, result ->
+        alarmChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "medai/alarm").apply {
+            setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "pendingTaken" -> {
+                        val all = DoseAlarmActivity.pending(this@MainActivity)
+                        result.success((0 until all.length()).map { i ->
+                            val row = all.getJSONObject(i)
+                            val ids = row.optJSONArray("ids")
+                            mapOf("ids" to (0 until (ids?.length() ?: 0)).map { ids!!.getString(it) }, "day" to row.optString("day"))
+                        })
+                    }
+                    "scheduleScreens" -> {
+                        val rows = (call.arguments as? List<*>) ?: emptyList<Any>()
+                        val items = rows.mapNotNull { row ->
+                            val m = row as? Map<*, *> ?: return@mapNotNull null
+                            val at = (m["at"] as? Number)?.toLong() ?: return@mapNotNull null
+                            val payload = m["payload"] as? String ?: return@mapNotNull null
+                            Triple(at, payload, (m["id"] as? Number)?.toInt() ?: -1)
+                        }
+                        result.success(DoseScreens.schedule(this@MainActivity, items))
+                    }
+                    "clearTaken" -> {
+                        DoseAlarmActivity.clear(this@MainActivity, (call.arguments as? Int) ?: 0)
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        }
+        voiceChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "medai/voice")
+        voiceChannel!!.setMethodCallHandler { call, result ->
+                if (call.method == "speak") {
+                    speak(call.argument<String>("text") ?: "", call.argument<String>("language") ?: "bn-BD", result)
+                    return@setMethodCallHandler
+                }
+                if (call.method == "stopSpeaking") {
+                    speaker?.stop()
+                    result.success(null)
+                    return@setMethodCallHandler
+                }
                 if (call.method != "dictate") {
                     result.notImplemented()
                     return@setMethodCallHandler
@@ -52,6 +126,53 @@ private var medaiSpeechResult: MethodChannel.Result? = null
                     result.error("unavailable", "No speech recognition service is available.", null)
                 }
             }
+    }
+
+    /**
+     * Reads an AI answer aloud with the phone's own text-to-speech: free, and the text stays on
+     * the phone. Returns false when the phone has no voice for that language.
+     */
+    private fun speak(text: String, language: String, result: MethodChannel.Result) {
+        val say = {
+            val engine = speaker!!
+            val locale = Locale.forLanguageTag(language)
+            val support = engine.setLanguage(locale)
+            if (support == TextToSpeech.LANG_MISSING_DATA || support == TextToSpeech.LANG_NOT_SUPPORTED) {
+                result.success(false)
+            } else {
+                engine.setSpeechRate(0.9f)
+                engine.speak(text.take(TextToSpeech.getMaxSpeechInputLength() - 1), TextToSpeech.QUEUE_FLUSH, null, "medai-answer")
+                result.success(true)
+            }
+        }
+        if (speaker != null) { say(); return }
+        speaker = TextToSpeech(this) { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                // Tells the chat when reading ends, so its button turns back to "Listen".
+                speaker?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(id: String?) {}
+                    override fun onDone(id: String?) = finished()
+                    @Deprecated("Deprecated in Java")
+                    override fun onError(id: String?) = finished()
+                })
+                say()
+            } else {
+                speaker = null
+                result.success(false)
+            }
+        }
+    }
+
+    private fun finished() {
+        runOnUiThread { voiceChannel?.invokeMethod("spokenDone", null) }
+    }
+
+    override fun onDestroy() {
+        speaker?.shutdown()
+        speaker = null
+        alarmChannel = null
+        voiceChannel = null
+        super.onDestroy()
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {

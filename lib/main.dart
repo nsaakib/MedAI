@@ -70,6 +70,23 @@ class MedAiApp extends StatelessWidget {
     child: ValueListenableBuilder<Locale>(
       valueListenable: UiLanguage.locale,
       builder: (context, locale, _) => MaterialApp(
+        builder: (context, child) => ValueListenableBuilder<double>(
+          valueListenable: UiLanguage.textSize,
+          builder: (context, size, _) {
+            final media = MediaQuery.of(context);
+            final phone = media.textScaler.scale(10) / 10;
+            // The app's size is a floor, not a multiplier: a phone already set
+            // to large text is not made larger still, so screens keep fitting.
+            return MediaQuery(
+              data: media.copyWith(
+                textScaler: TextScaler.linear(
+                  (phone > size ? phone : size).clamp(1.0, 2.0),
+                ),
+              ),
+              child: child!,
+            );
+          },
+        ),
         locale: locale,
         supportedLocales: const [Locale('en'), Locale('bn')],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
@@ -102,26 +119,55 @@ class MedAiApp extends StatelessWidget {
             surface: Colors.white,
           ),
           textTheme: const TextTheme(
-            bodyMedium: TextStyle(color: navy, fontSize: 12),
-            bodyLarge: TextStyle(color: navy, fontSize: 13),
+            bodyMedium: TextStyle(color: navy, fontSize: 15),
+            bodyLarge: TextStyle(color: navy, fontSize: 16),
+            titleMedium: TextStyle(color: navy, fontSize: 17),
+            labelLarge: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+          ),
+          filledButtonTheme: FilledButtonThemeData(
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(0, 52),
+              textStyle: const TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+              ),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(26),
+              ),
+            ),
+          ),
+          textButtonTheme: TextButtonThemeData(
+            style: TextButton.styleFrom(
+              minimumSize: const Size(0, 48),
+              textStyle: const TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          switchTheme: const SwitchThemeData(
+            materialTapTargetSize: MaterialTapTargetSize.padded,
           ),
           inputDecorationTheme: InputDecorationTheme(
             isDense: true,
             contentPadding: const EdgeInsets.symmetric(
-              horizontal: 13,
-              vertical: 13,
+              horizontal: 16,
+              vertical: 16,
             ),
             filled: true,
-            fillColor: const Color(0xFFFAFCFF),
+            fillColor: const Color(0xFFF5F8FF),
             border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(16),
               borderSide: const BorderSide(color: border),
             ),
             enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-              borderSide: const BorderSide(color: border),
+              borderRadius: BorderRadius.circular(16),
+              borderSide: const BorderSide(
+                color: Color(0xFFCFDBFF),
+                width: 1.5,
+              ),
             ),
-            labelStyle: const TextStyle(color: muted, fontSize: 12),
+            labelStyle: const TextStyle(color: ink2, fontSize: 15),
           ),
         ),
         onGenerateRoute: (settings) {

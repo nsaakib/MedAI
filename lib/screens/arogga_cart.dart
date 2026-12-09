@@ -107,8 +107,9 @@ class _AroggaCartLiveState extends State<AroggaCartLive> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (!started) {
-      final digits = Scope.of(context).phone
-          .replaceAll(RegExp(r'[\s()+-]'), '');
+      final digits = Scope.of(
+        context,
+      ).phone.replaceAll(RegExp(r'[\s()+-]'), '');
       profilePhone = digits.startsWith('880') ? digits.substring(2) : digits;
       if (!RegExp(r'^01[3-9]\d{8}$').hasMatch(profilePhone)) profilePhone = '';
       started = true;
@@ -151,7 +152,8 @@ class _AroggaCartLiveState extends State<AroggaCartLive> {
     if (!active(epoch)) return false;
     setState(() {
       loginRequired = true;
-      status = 'Complete Arogga sign-in below. The assistant will resume after sign-in.';
+      status =
+          'Complete Arogga sign-in below. The assistant will resume after sign-in.';
     });
     if (useProfilePhone && profilePhone.isNotEmpty && !loginSendTried) {
       loginSendTried = true;
@@ -165,7 +167,8 @@ class _AroggaCartLiveState extends State<AroggaCartLive> {
           if (!active(epoch)) return false;
           if (result.toString().contains('sent')) {
             setState(
-              () => status = 'Code requested on Arogga. Enter or autofill the SMS code below and confirm login.',
+              () => status =
+                  'Code requested on Arogga. Enter or autofill the SMS code below and confirm login.',
             );
             break;
           }
@@ -214,7 +217,8 @@ class _AroggaCartLiveState extends State<AroggaCartLive> {
     Map<String, dynamic> request,
     String token,
     bool allowAction,
-  ) => '''(() => {
+  ) =>
+      '''(() => {
     const medaiGateResult = (status, message) => JSON.stringify({status, message});
     const medaiGateUrl = new URL(window.location.href);
     if (medaiGateUrl.protocol !== 'https:' ||
@@ -283,171 +287,173 @@ class _AroggaCartLiveState extends State<AroggaCartLive> {
         /* The preview may still be loading. */
       }
       if (!active(epoch)) return;
-      final finished = await processCartQueue(
-        widget.rows.length,
-        () => active(epoch),
-        (item) async {
+      final finished = await processCartQueue(widget.rows.length, () => active(epoch), (
+        item,
+      ) async {
+        if (!active(epoch)) return false;
+        setState(() => index = item);
+        final q = quote;
+        final packs = row['packs'];
+        if (packs is! int || packs <= 0 || packs > 100) {
+          skipCurrent('Quantity needs supplier review.');
+          return true;
+        }
+        final expiry = int.tryParse('${q['expires_at']}');
+        if (expiry == null ||
+            expiry <= DateTime.now().millisecondsSinceEpoch ~/ 1000) {
+          skipCurrent(
+            'Price estimate is expired or invalid. Refresh the quote.',
+          );
+          return true;
+        }
+        final expected = Uri.tryParse('${q['source_url'] ?? ''}');
+        if (expected == null ||
+            expected.scheme != 'https' ||
+            !['www.arogga.com', 'arogga.com'].contains(expected.host) ||
+            expected.userInfo.isNotEmpty ||
+            expected.port != 443) {
+          skipCurrent('Supplier product link could not be verified.');
+          return true;
+        }
+        var loginInterruptions = 0;
+        var navigationRetries = 0;
+        var completed = false;
+        while (active(epoch) && !completed) {
+          // A new URL per attempt forces the visible product to re-read
+          // supplier state. A late script from a different attempt cannot click.
+          final token =
+              '${DateTime.now().microsecondsSinceEpoch}-$epoch-$item-$loginInterruptions-$navigationRetries';
+          final target = expected.replace(
+            queryParameters: {...expected.queryParameters, '_medai_run': token},
+          );
+          const bridgeWait = Duration(seconds: 7);
+          var lastStep = 'Waiting for Arogga to load this product.';
           if (!active(epoch)) return false;
-          setState(() => index = item);
-          final q = quote;
-          final packs = row['packs'];
-          if (packs is! int || packs <= 0 || packs > 100) {
-            skipCurrent('Quantity needs supplier review.');
-            return true;
+          setState(() {
+            progress = 0;
+            lastRenderProgress = -1;
+            status = 'Opening item ${item + 1} of ${widget.rows.length}…';
+          });
+          try {
+            await controller.loadRequest(target).timeout(bridgeWait);
+          } on TimeoutException {
+            // The page may still open. Check the assigned URL until the row deadline.
+            lastStep = 'Arogga did not acknowledge the page load.';
+          } catch (_) {
+            if (navigationRetries++ == 0) continue;
+            skipCurrent('Could not load the supplier product.');
+            break;
           }
-          final expiry = int.tryParse('${q['expires_at']}');
-          if (expiry == null || expiry <=
-              DateTime.now().millisecondsSinceEpoch ~/ 1000) {
-            skipCurrent('Price estimate is expired or invalid. Refresh the quote.');
-            return true;
-          }
-          final expected = Uri.tryParse('${q['source_url'] ?? ''}');
-          if (expected == null ||
-              expected.scheme != 'https' ||
-              !['www.arogga.com', 'arogga.com'].contains(expected.host) ||
-              expected.userInfo.isNotEmpty ||
-              expected.port != 443) {
-            skipCurrent('Supplier product link could not be verified.');
-            return true;
-          }
-          var loginInterruptions = 0;
-          var navigationRetries = 0;
-          var completed = false;
-          while (active(epoch) && !completed) {
-            // A new URL per attempt forces the visible product to re-read
-            // supplier state. A late script from a different attempt cannot click.
-            final token =
-                '${DateTime.now().microsecondsSinceEpoch}-$epoch-$item-$loginInterruptions-$navigationRetries';
-            final target = expected.replace(
-              queryParameters: {
-                ...expected.queryParameters,
-                '_medai_run': token,
-              },
-            );
-            const bridgeWait = Duration(seconds: 7);
-            var lastStep = 'Waiting for Arogga to load this product.';
+          final rowDeadline = DateTime.now().add(const Duration(seconds: 42));
+          var interrupted = false;
+          final rowTimer = Stopwatch()..start();
+          Duration? readySince;
+          while (DateTime.now().isBefore(rowDeadline)) {
+            var cycleDelay = cartProbeDelay(rowTimer.elapsed);
             if (!active(epoch)) return false;
-            setState(() {
-              progress = 0;
-              lastRenderProgress = -1;
-              status = 'Opening item ${item + 1} of ${widget.rows.length}…';
-            });
             try {
-              await controller.loadRequest(target).timeout(bridgeWait);
-            } on TimeoutException {
-              // The page may still open. Check the assigned URL until the row deadline.
-              lastStep = 'Arogga did not acknowledge the page load.';
-            } catch (_) {
-              if (navigationRetries++ == 0) continue;
-              skipCurrent('Could not load the supplier product.');
-              break;
-            }
-            final rowDeadline = DateTime.now().add(const Duration(seconds: 42));
-            var interrupted = false;
-            final rowTimer = Stopwatch()..start();
-            Duration? readySince;
-            while (DateTime.now().isBefore(rowDeadline)) {
-              var cycleDelay = cartProbeDelay(rowTimer.elapsed);
+              // Allow actions only after the assigned page has been observed
+              // ready for a short settling window. Re-check the token inside
+              // JavaScript immediately before invoking the existing assistant.
+              final allowAction =
+                  readySince != null &&
+                  rowTimer.elapsed - readySince >=
+                      const Duration(milliseconds: 1800);
+              final request = <String, dynamic>{
+                ...q,
+                'target_packs': packs,
+                'run_token': token,
+                'deadline_ms': DateTime.now()
+                    .add(bridgeWait)
+                    .millisecondsSinceEpoch,
+              };
+              dynamic decoded = await controller
+                  .runJavaScriptReturningResult(
+                    guardedCartStep(script, request, token, allowAction),
+                  )
+                  .timeout(bridgeWait);
+              if (decoded is String) decoded = jsonDecode(decoded);
+              if (decoded is String) decoded = jsonDecode(decoded);
+              final result = Map<String, dynamic>.from(decoded as Map);
               if (!active(epoch)) return false;
-              try {
-                // Allow actions only after the assigned page has been observed
-                // ready for a short settling window. Re-check the token inside
-                // JavaScript immediately before invoking the existing assistant.
-                final allowAction = readySince != null &&
-                    rowTimer.elapsed - readySince >=
-                        const Duration(milliseconds: 1800);
-                final request = <String, dynamic>{
-                  ...q,
-                  'target_packs': packs,
-                  'run_token': token,
-                  'deadline_ms': DateTime.now().add(bridgeWait).millisecondsSinceEpoch,
-                };
-                dynamic decoded = await controller
-                    .runJavaScriptReturningResult(
-                      guardedCartStep(script, request, token, allowAction),
-                    )
-                    .timeout(bridgeWait);
-                if (decoded is String) decoded = jsonDecode(decoded);
-                if (decoded is String) decoded = jsonDecode(decoded);
-                final result = Map<String, dynamic>.from(decoded as Map);
-                if (!active(epoch)) return false;
-                final outcome = result['status'];
-                cycleDelay = cartProbeDelay(
-                  rowTimer.elapsed,
-                  justClicked: outcome == 'clicked',
-                );
-                lastStep =
-                    '${result['message'] ?? 'Checking supplier quantity.'}';
-                if (outcome == 'page_wait') {
-                  readySince = null;
-                } else if (outcome == 'page_ready') {
-                  readySince ??= rowTimer.elapsed;
-                }
-                if (outcome == 'script_error') {
-                  // Do not retry a possibly partially executed cart action.
-                  // A read-only login probe may safely be tried again.
-                  if (allowAction) {
-                    skipCurrent(lastStep);
-                    completed = true;
-                    break;
-                  }
-                  readySince = null;
-                }
-                if (outcome == 'ready') {
-                  setState(() => confirmed.add(item));
-                  completed = true;
-                  break;
-                }
-                if (outcome == 'login_required') {
-                  if (++loginInterruptions > 2) {
-                    pause(
-                      'Arogga sign-in is still required. Complete it before resuming.',
-                    );
-                    return false;
-                  }
-                  if (!await waitForLogin(script, epoch)) return false;
-                  interrupted = true;
-                  break;
-                }
-                if (outcome == 'blocked') {
-                  skipCurrent('Supplier verification blocked: $lastStep');
-                  completed = true;
-                  break;
-                }
-                if (outcome == 'manual') {
+              final outcome = result['status'];
+              cycleDelay = cartProbeDelay(
+                rowTimer.elapsed,
+                justClicked: outcome == 'clicked',
+              );
+              lastStep =
+                  '${result['message'] ?? 'Checking supplier quantity.'}';
+              if (outcome == 'page_wait') {
+                readySince = null;
+              } else if (outcome == 'page_ready') {
+                readySince ??= rowTimer.elapsed;
+              }
+              if (outcome == 'script_error') {
+                // Do not retry a possibly partially executed cart action.
+                // A read-only login probe may safely be tried again.
+                if (allowAction) {
                   skipCurrent(lastStep);
                   completed = true;
                   break;
                 }
-                final nextStatus =
-                    'Item ${item + 1}/${widget.rows.length}: $lastStep';
-                if (status != nextStatus) setState(() => status = nextStatus);
-              } on TimeoutException {
-                lastStep = 'The supplier view stopped responding. Quantity was not confirmed.';
-                // A timed-out mutation may still be in flight. Do not retry it
-                // or assume the item was saved; the user can review the cart.
-                break;
-              } catch (e) {
-                // Navigation can briefly make JavaScript unavailable. Keep an
-                // actionable error category without logging prescription data.
-                if (!active(epoch)) return false;
                 readySince = null;
-                lastStep = 'Supplier bridge/result error (${e.runtimeType}).';
-                final nextStatus = 'Item ${item + 1}/${widget.rows.length}: $lastStep';
-                if (status != nextStatus) setState(() => status = nextStatus);
               }
-              await Future<void>.delayed(cycleDelay);
+              if (outcome == 'ready') {
+                setState(() => confirmed.add(item));
+                completed = true;
+                break;
+              }
+              if (outcome == 'login_required') {
+                if (++loginInterruptions > 2) {
+                  pause(
+                    'Arogga sign-in is still required. Complete it before resuming.',
+                  );
+                  return false;
+                }
+                if (!await waitForLogin(script, epoch)) return false;
+                interrupted = true;
+                break;
+              }
+              if (outcome == 'blocked') {
+                skipCurrent('Supplier verification blocked: $lastStep');
+                completed = true;
+                break;
+              }
+              if (outcome == 'manual') {
+                skipCurrent(lastStep);
+                completed = true;
+                break;
+              }
+              final nextStatus =
+                  'Item ${item + 1}/${widget.rows.length}: $lastStep';
+              if (status != nextStatus) setState(() => status = nextStatus);
+            } on TimeoutException {
+              lastStep =
+                  'The supplier view stopped responding. Quantity was not confirmed.';
+              // A timed-out mutation may still be in flight. Do not retry it
+              // or assume the item was saved; the user can review the cart.
+              break;
+            } catch (e) {
+              // Navigation can briefly make JavaScript unavailable. Keep an
+              // actionable error category without logging prescription data.
+              if (!active(epoch)) return false;
+              readySince = null;
+              lastStep = 'Supplier bridge/result error (${e.runtimeType}).';
+              final nextStatus =
+                  'Item ${item + 1}/${widget.rows.length}: $lastStep';
+              if (status != nextStatus) setState(() => status = nextStatus);
             }
-            if (!active(epoch)) return false;
-            if (interrupted) continue;
-            if (!completed) {
-              skipCurrent('Timed out. $lastStep');
-              completed = true;
-            }
+            await Future<void>.delayed(cycleDelay);
           }
-          return true;
-        },
-      );
+          if (!active(epoch)) return false;
+          if (interrupted) continue;
+          if (!completed) {
+            skipCurrent('Timed out. $lastStep');
+            completed = true;
+          }
+        }
+        return true;
+      });
       if (finished && active(epoch))
         setState(() {
           running = false;
@@ -505,200 +511,415 @@ class _AroggaCartLiveState extends State<AroggaCartLive> {
     }
   }
 
+  void showList() => showDialog<void>(
+    context: context,
+    builder: (d) => AlertDialog(
+      title: Text(tr('Medicines in this order')),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (var i = 0; i < widget.rows.length; i++)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(
+                  confirmed.contains(i)
+                      ? Icons.check_circle
+                      : skipped.containsKey(i)
+                      ? Icons.error_outline
+                      : Icons.radio_button_unchecked,
+                  color: confirmed.contains(i)
+                      ? mint
+                      : skipped.containsKey(i)
+                      ? Colors.orange
+                      : ink2,
+                ),
+                title: Text(
+                  tr(
+                    '${widget.rows[i]['quote']?['product_name'] ?? widget.rows[i]['name'] ?? ''}',
+                  ),
+                ),
+                subtitle: Text(
+                  skipped.containsKey(i)
+                      ? tr(skipped[i]!)
+                      : tr(confirmed.contains(i) ? 'Added' : 'Not added yet'),
+                ),
+              ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(d), child: Text(tr('Close'))),
+      ],
+    ),
+  );
+
+  Widget _circle({
+    required String tooltip,
+    required IconData icon,
+    required VoidCallback? onTap,
+    double size = 52,
+  }) => Tooltip(
+    message: tooltip,
+    child: Opacity(
+      opacity: onTap == null ? 0.45 : 1,
+      child: Material(
+        color: Colors.white,
+        shape: const CircleBorder(
+          side: BorderSide(color: Color(0xFFCFDBFF), width: 1.5),
+        ),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: SizedBox(
+            width: size,
+            height: size,
+            child: Icon(icon, color: navy, size: size * .5),
+          ),
+        ),
+      ),
+    ),
+  );
+
+  Widget _check(String text, bool value, ValueChanged<bool> onChanged) =>
+      Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: Material(
+          color: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+            side: const BorderSide(color: Color(0xFFCFDBFF), width: 1.5),
+          ),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(20),
+            onTap: () => onChanged(!value),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(8, 6, 14, 6),
+              child: Row(
+                children: [
+                  Transform.scale(
+                    scale: 1.3,
+                    child: Checkbox(
+                      value: value,
+                      onChanged: (v) => onChanged(v ?? false),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      text,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        height: 1.4,
+                        color: navy,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+
   @override
   Widget build(BuildContext c) => PopScope(
     onPopInvokedWithResult: (didPop, result) {
       if (didPop) generation++;
     },
     child: Scaffold(
-      appBar: AppBar(
-        title: const Brand(),
-        actions: [
-          IconButton(
-            tooltip: tr('Continue manually in browser'),
-            onPressed: running
-                ? null
-                : () async {
-                    final uri = Uri.tryParse(
-                      await controller.currentUrl() ?? quote['source_url'],
-                    );
-                    if (uri != null &&
-                        uri.scheme == 'https' &&
-                        ['www.arogga.com', 'arogga.com'].contains(uri.host)) {
-                      await launchUrl(
-                        uri,
-                        mode: LaunchMode.externalApplication,
-                      );
-                    }
-                  },
-            icon: const Icon(Icons.open_in_new, size: 20),
-          ),
-          IconButton(
-            tooltip: tr('Clear supplier login/session'),
-            onPressed: running
-                ? null
-                : () async {
-                    await RetailerSession.clear();
-                    if (mounted) {
-                      setState(
-                        () => status = 'Supplier session cleared. Log in again on Arogga if needed.',
-                      );
-                      await RetailerSession.prepare(
-                        Scope.of(c).userId!,
-                        controller,
-                      );
-                      await controller.reload();
-                    }
-                  },
-            icon: const Icon(Icons.logout, size: 20),
-          ),
-        ],
-      ),
+      backgroundColor: Colors.white,
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) => Column(
             children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+                child: Row(
+                  children: [
+                    _circle(
+                      tooltip: tr('Back'),
+                      icon: Icons.chevron_left,
+                      onTap: () => Navigator.maybePop(c),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        tr('Arogga cart assistant'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 19,
+                          fontWeight: FontWeight.w800,
+                          color: navy,
+                        ),
+                      ),
+                    ),
+                    _circle(
+                      tooltip: tr('Continue manually in browser'),
+                      icon: Icons.open_in_new,
+                      onTap: running
+                          ? null
+                          : () async {
+                              final uri = Uri.tryParse(
+                                await controller.currentUrl() ??
+                                    quote['source_url'],
+                              );
+                              if (uri != null &&
+                                  uri.scheme == 'https' &&
+                                  [
+                                    'www.arogga.com',
+                                    'arogga.com',
+                                  ].contains(uri.host)) {
+                                await launchUrl(
+                                  uri,
+                                  mode: LaunchMode.externalApplication,
+                                );
+                              }
+                            },
+                    ),
+                    const SizedBox(width: 8),
+                    _circle(
+                      tooltip: tr('Clear supplier login/session'),
+                      icon: Icons.logout,
+                      onTap: running
+                          ? null
+                          : () async {
+                              await RetailerSession.clear();
+                              if (mounted) {
+                                setState(
+                                  () => status =
+                                      'Supplier session cleared. Log in again on Arogga if needed.',
+                                );
+                                await RetailerSession.prepare(
+                                  Scope.of(c).userId!,
+                                  controller,
+                                );
+                                await controller.reload();
+                              }
+                            },
+                    ),
+                  ],
+                ),
+              ),
               SizedBox(
-                height: constraints.maxHeight * (loginRequired ? .25 : .36),
+                height: constraints.maxHeight * (loginRequired ? .30 : .42),
                 child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(14, 4, 14, 10),
                   child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(14, 4, 14, 8),
+                      Container(
+                        padding: const EdgeInsets.fromLTRB(18, 14, 14, 14),
+                        decoration: BoxDecoration(
+                          gradient: gradient,
+                          borderRadius: BorderRadius.circular(24),
+                        ),
                         child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            Text(
-                              tr(
-                                'Arogga · item ${index + 1}/${widget.rows.length}',
-                              ),
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w700,
-                                fontSize: 14,
-                              ),
-                            ),
-                            gap(5),
-                            small(
-                              tr(
-                                '${quote['product_name']} · ${row['packs']} pack(s) · ${money(row['line_total_minor'])}',
-                              ),
-                            ),
-                            gap(6),
-                            Text(
-                              tr(status),
-                              style: const TextStyle(
-                                fontSize: 11,
-                                height: 1.45,
-                              ),
-                            ),
-                            if (!running && !loginRequired)
-                              CheckboxListTile(
-                                dense: true,
-                                contentPadding: EdgeInsets.zero,
-                                value: consent,
-                                onChanged: (v) =>
-                                    setState(() => consent = v ?? false),
-                                title: Text(
-                                  tr(
-                                    'Allow Med.ai to add only these reviewed products and quantities. I will review checkout and pay manually.',
-                                  ),
-                                  style: TextStyle(fontSize: 11),
-                                ),
-                              ),
-                            if (!running && profilePhone.isNotEmpty)
-                              CheckboxListTile(
-                                dense: true,
-                                contentPadding: EdgeInsets.zero,
-                                value: useProfilePhone,
-                                onChanged: (v) => setState(
-                                  () => useProfilePhone = v ?? false,
-                                ),
-                                title: Text(
-                                  tr(
-                                    'Use my Med.ai profile number and request an Arogga SMS code',
-                                  ),
-                                ),
-                              ),
-                            if (!running && skipped.isNotEmpty)
-                              TextButton(
-                                onPressed: reviewSkipped,
-                                child: Text(
-                                  tr(
-                                    'Review ${skipped.length} unfinished items',
-                                  ),
-                                ),
-                              ),
                             Row(
                               children: [
                                 Expanded(
-                                  child: ActionButton(
+                                  child: Text(
                                     tr(
-                                      running
-                                          ? 'Stop Assistant'
-                                          : 'Fill / Resume Cart',
+                                          'Medicine {value}/{value} · {value} added',
+                                        )
+                                        .replaceFirst(
+                                          '{value}',
+                                          digits('${index + 1}'),
+                                        )
+                                        .replaceFirst(
+                                          '{value}',
+                                          digits('${widget.rows.length}'),
+                                        )
+                                        .replaceFirst(
+                                          '{value}',
+                                          digits('${confirmed.length}'),
+                                        ),
+                                    style: const TextStyle(
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.w800,
+                                      color: Colors.white,
                                     ),
-                                    onTap: running
-                                        ? () => pause(
-                                            'Paused. You can use Arogga manually or resume verification.',
-                                          )
-                                        : consent
-                                        ? fill
-                                        : null,
                                   ),
                                 ),
-                                const SizedBox(width: 8),
-                                IconButton(
-                                  tooltip: tr('Next product (manual)'),
-                                  onPressed:
-                                      running || index + 1 >= widget.rows.length
-                                      ? null
-                                      : () {
-                                          setState(() => index++);
-                                          controller.loadRequest(
-                                            Uri.parse(quote['source_url']),
-                                          );
-                                        },
-                                  icon: const Icon(
-                                    Icons.skip_next,
-                                    color: blue,
+                                Material(
+                                  color: const Color(0x33FFFFFF),
+                                  shape: const StadiumBorder(),
+                                  child: InkWell(
+                                    customBorder: const StadiumBorder(),
+                                    onTap: showList,
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 14,
+                                        vertical: 10,
+                                      ),
+                                      child: Text(
+                                        tr('See list'),
+                                        style: const TextStyle(
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w700,
+                                          color: Colors.white,
+                                        ),
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ],
                             ),
+                            gap(10),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(6),
+                              child: LinearProgressIndicator(
+                                minHeight: 8,
+                                value: widget.rows.isEmpty
+                                    ? 0
+                                    : confirmed.length / widget.rows.length,
+                                backgroundColor: const Color(0x40FFFFFF),
+                                color: Colors.white,
+                              ),
+                            ),
+                            gap(10),
+                            Text(
+                              '${tr('${quote['product_name']} · ${row['packs']} pack(s) · ${money(row['line_total_minor'])}')}\n${tr(status)}',
+                              style: const TextStyle(
+                                fontSize: 15,
+                                height: 1.45,
+                                color: Colors.white,
+                              ),
+                            ),
                           ],
                         ),
+                      ),
+                      if (!running && !loginRequired)
+                        _check(
+                          tr(
+                            'Allow Med.ai to add only these reviewed products and quantities. I will review checkout and pay manually.',
+                          ),
+                          consent,
+                          (v) => setState(() => consent = v),
+                        ),
+                      if (!running && profilePhone.isNotEmpty)
+                        _check(
+                          tr(
+                            'Use my Med.ai profile number and request an Arogga SMS code',
+                          ),
+                          useProfilePhone,
+                          (v) => setState(() => useProfilePhone = v),
+                        ),
+                      if (!running && skipped.isNotEmpty)
+                        TextButton(
+                          onPressed: reviewSkipped,
+                          child: Text(
+                            tr('Review ${skipped.length} unfinished items'),
+                          ),
+                        ),
+                      gap(12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: ActionButton(
+                              tr(
+                                running
+                                    ? 'Stop Assistant'
+                                    : 'Fill / Resume Cart',
+                              ),
+                              icon: null,
+                              onTap: running
+                                  ? () => pause(
+                                      'Paused. You can use Arogga manually or resume verification.',
+                                    )
+                                  : consent
+                                  ? fill
+                                  : null,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          _circle(
+                            tooltip: tr('Next product (manual)'),
+                            icon: Icons.skip_next_rounded,
+                            size: 60,
+                            onTap: running || index + 1 >= widget.rows.length
+                                ? null
+                                : () {
+                                    setState(() => index++);
+                                    controller.loadRequest(
+                                      Uri.parse(quote['source_url']),
+                                    );
+                                  },
+                          ),
+                        ],
                       ),
                       if (!running && !loginRequired)
                         TextButton.icon(
                           onPressed: openSupplierCart,
                           icon: const Icon(
                             Icons.shopping_cart_outlined,
-                            size: 18,
+                            size: 22,
                           ),
                           label: Text(
                             tr('Open Supplier Cart · checkout manually'),
+                            style: const TextStyle(fontSize: 16),
                           ),
                         ),
                     ],
                   ),
                 ),
               ),
+              Container(height: 1.5, color: border),
               SizedBox(
                 height: 4,
                 child: progress < 100
                     ? LinearProgressIndicator(value: progress / 100)
                     : null,
               ),
-              Expanded(child: WebViewWidget(controller: controller)),
+              Expanded(
+                child: Stack(
+                  children: [
+                    Positioned.fill(
+                      child: WebViewWidget(controller: controller),
+                    ),
+                    Positioned(
+                      top: 8,
+                      right: 8,
+                      child: IgnorePointer(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
+                          decoration: const ShapeDecoration(
+                            color: Color(0xE6283A8C),
+                            shape: StadiumBorder(),
+                          ),
+                          child: Text(
+                            tr('Real Arogga page · inside the app'),
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
               if (MediaQuery.sizeOf(c).height > 600)
                 Padding(
-                  padding: EdgeInsets.all(10),
+                  padding: const EdgeInsets.all(8),
                   child: Text(
                     tr(
                       'Confirm the SMS code, prescription and order on Arogga. Payment is always manual.',
                     ),
                     textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 10, color: muted),
+                    style: const TextStyle(fontSize: 13, color: ink2),
                   ),
                 ),
             ],

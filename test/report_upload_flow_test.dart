@@ -46,8 +46,8 @@ void main() {
             child: const MaterialApp(home: ReportsLibrary()),
           ),
         );
-        await tester.ensureVisible(find.text('Upload report'));
-        await tester.tap(find.text('Upload report'));
+        await tester.ensureVisible(find.text('Add a new report'));
+        await tester.tap(find.text('Add a new report'));
         await tester.pumpAndSettle();
         // Bypass the platform image picker; exercise the real save/navigation path.
         final dynamic upload = tester.state(find.byType(DocumentsLive));

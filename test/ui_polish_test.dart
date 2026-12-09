@@ -78,14 +78,10 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    // Only the small brand image remains; keyboard hides the large artwork.
+    // The keyboard shrinks the header: the tagline hides, the form stays.
+    expect(find.text('Your health, in one place'), findsNothing);
     final image = tester.widget<Image>(find.byType(Image));
     expect(image.width, lessThanOrEqualTo(38));
-    expect(
-      (tester.widget<AnimatedSize>(find.byType(AnimatedSize)).child as SizedBox)
-          .height,
-      16,
-    );
     expect(find.byType(TextFormField), findsNWidgets(3));
     await tester.ensureVisible(find.text('Create Account').first);
     expect(tester.takeException(), isNull);
@@ -117,7 +113,8 @@ void main() {
     await tester.ensureVisible(find.text('Get Started'));
     await tester.tap(find.text('Get Started'));
     await tester.pumpAndSettle();
-    expect(find.text('Create Your Account'), findsOneWidget);
+    expect(find.text('Create Account'), findsOneWidget);
+    expect(find.byType(TextFormField), findsNWidgets(3));
     expect(state.signedIn, isFalse);
     final context = tester.element(find.byType(AuthLive).last);
     Navigator.of(context).pop();

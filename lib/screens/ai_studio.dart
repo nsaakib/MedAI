@@ -34,6 +34,8 @@ class _AiStudioState extends State<AiStudio> {
   List<Map<String, dynamic>> threads = [], turns = [];
   String thread = 'new', division = '', language = 'auto';
   String? account, error, pendingQuestion, lastRequest, lastSignature;
+  // The reply being read aloud by the phone's own text-to-speech.
+  Map<String, dynamic>? speaking;
   bool statisticsMode = false;
   bool ready = false,
       loading = false,
@@ -42,6 +44,16 @@ class _AiStudioState extends State<AiStudio> {
       consent = false,
       useRecords = false;
   int version = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    staticChannel.setMethodCallHandler((call) async {
+      if (call.method == 'spokenDone' && mounted && speaking != null) {
+        setState(() => speaking = null);
+      }
+    });
+  }
 
   @override
   void didChangeDependencies() {
@@ -69,8 +81,52 @@ class _AiStudioState extends State<AiStudio> {
 
   @override
   void dispose() {
+    staticChannel.setMethodCallHandler(null);
+    if (speaking != null) {
+      staticChannel
+          .invokeMethod<void>('stopSpeaking')
+          .catchError((Object _) {});
+    }
     input.dispose();
     super.dispose();
+  }
+
+  /// Reads a reply aloud, or stops it. Uses the phone's own voice: free, and
+  /// the text never leaves the phone.
+  Future<void> listen(Map<String, dynamic> turn) async {
+    if (identical(speaking, turn)) {
+      setState(() => speaking = null);
+      await staticChannel
+          .invokeMethod<void>('stopSpeaking')
+          .catchError((Object _) {});
+      return;
+    }
+    final bn = turn['language'] == 'bn';
+    final text = (turn['answer'] as String? ?? '')
+        .replaceAll(RegExp(r'[*#_`>|]'), ' ')
+        .trim();
+    if (text.isEmpty) return;
+    setState(() => speaking = turn);
+    bool? ok;
+    try {
+      ok = await staticChannel.invokeMethod<bool>('speak', {
+        'text': text,
+        'language': bn ? 'bn-BD' : 'en-US',
+      });
+    } catch (_) {
+      ok = null;
+    }
+    if (ok == true || !mounted) return;
+    setState(() => speaking = null);
+    message(
+      context,
+      tr('Listen'),
+      tr(
+        ok == false && bn
+            ? 'This phone has no Bangla voice. Install one in Settings → Text-to-speech.'
+            : 'Read aloud is not available on this phone.',
+      ),
+    );
   }
 
   Future<void> refresh(AppState state, {bool showError = true}) async {
@@ -417,7 +473,7 @@ class _AiStudioState extends State<AiStudio> {
     final blocked = busy || voice || loading;
     return Scaffold(
       key: frame,
-      backgroundColor: const Color(0xfff7f9ff),
+      backgroundColor: Colors.white,
       drawer: Drawer(
         child: SafeArea(
           child: ListView(
@@ -479,69 +535,130 @@ class _AiStudioState extends State<AiStudio> {
         bottom: false,
         child: Column(
           children: [
-            Row(
-              children: [
-                IconButton(
-                  tooltip: tr('Chat history'),
-                  icon: const Icon(Icons.menu),
-                  onPressed: () => frame.currentState?.openDrawer(),
-                ),
-                const Expanded(child: Center(child: Brand())),
-                IconButton(
-                  tooltip: tr('New chat'),
-                  icon: const Icon(Icons.edit_square),
-                  onPressed: blocked ? null : newChat,
-                ),
-              ],
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 8, 14, 6),
+              child: Row(
+                children: [
+                  _roundButton(
+                    tooltip: tr('Chat history'),
+                    icon: const Icon(
+                      Icons.notes_rounded,
+                      color: navy,
+                      size: 28,
+                    ),
+                    onTap: () => frame.currentState?.openDrawer(),
+                  ),
+                  const SizedBox(width: 10),
+                  const Icon(Icons.auto_awesome, color: purple, size: 22),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      tr('Med.ai Assistant'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 21,
+                        fontWeight: FontWeight.w800,
+                        color: navy,
+                      ),
+                    ),
+                  ),
+                  Material(
+                    color: Colors.white,
+                    shape: const StadiumBorder(
+                      side: BorderSide(color: border, width: 1.5),
+                    ),
+                    child: InkWell(
+                      customBorder: const StadiumBorder(),
+                      onTap: blocked ? null : () => options(state),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 14,
+                        ),
+                        child: Text(
+                          tr(
+                            useRecords
+                                ? 'Health context on'
+                                : 'Settings (chat)',
+                          ).replaceAll(' (chat)', ''),
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF145AE0),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  _roundButton(
+                    tooltip: tr('New chat'),
+                    fill: violetGradient,
+                    icon: const Icon(Icons.add, color: Colors.white, size: 30),
+                    onTap: blocked ? null : newChat,
+                  ),
+                ],
+              ),
             ),
             Expanded(
               child: loading
                   ? const Center(child: CircularProgressIndicator())
                   : turns.isEmpty && pendingQuestion == null
-                  ? Center(
-                      child: SingleChildScrollView(
-                        padding: const EdgeInsets.all(20),
-                        child: Column(
+                  ? ListView(
+                      padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+                      children: [
+                        _assistantBox(
+                          Text(
+                            tr(
+                              'Assalamu alaikum! Ask about your health, reports or medicines.',
+                            ),
+                            style: const TextStyle(
+                              fontSize: 17,
+                              height: 1.5,
+                              color: navy,
+                            ),
+                          ),
+                        ),
+                        gap(10),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
                           children: [
-                            const Mark(size: 56),
-                            gap(14),
-                            Text(
-                              tr('How can I help?'),
-                              style: TextStyle(
-                                fontSize: 25,
-                                fontWeight: FontWeight.bold,
+                            ActionChip(
+                              avatar: const Icon(
+                                Icons.auto_awesome_outlined,
+                                size: 18,
+                                color: purple,
                               ),
-                            ),
-                            gap(10),
-                            Text(
-                              tr(
-                                'Ask about a report, a health reading, or describe your symptoms.',
-                              ),
-                              textAlign: TextAlign.center,
-                            ),
-                            gap(14),
-                            TextButton.icon(
+                              label: Text(tr('Summarize my statistics')),
                               onPressed: blocked || account == null
                                   ? null
                                   : () => setState(prepareStatistics),
-                              icon: const Icon(Icons.auto_awesome_outlined),
-                              label: Text(tr('Summarize my statistics')),
                             ),
-                            TextButton.icon(
-                              onPressed: () => go(context, 'health-dashboard'),
-                              icon: const Icon(Icons.insights_outlined),
+                            ActionChip(
+                              avatar: const Icon(
+                                Icons.insights_outlined,
+                                size: 18,
+                                color: blue,
+                              ),
                               label: Text(tr('View health dashboard')),
+                              onPressed: () => go(context, 'health-dashboard'),
                             ),
                           ],
                         ),
-                      ),
+                        gap(14),
+                        _dangerCard(context),
+                      ],
                     )
                   : ListView.builder(
                       reverse: true,
                       padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
                       itemCount:
-                          turns.length + (pendingQuestion == null ? 0 : 1),
+                          turns.length + (pendingQuestion == null ? 1 : 2),
                       itemBuilder: (c, i) {
+                        if (i == 0) return _dangerCard(c);
+                        i -= 1;
                         if (pendingQuestion != null && i == 0) {
                           return Column(
                             children: [
@@ -585,53 +702,80 @@ class _AiStudioState extends State<AiStudio> {
                   style: const TextStyle(color: Color(0xffa42b48)),
                 ),
               ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
-              child: StudioSurface(
-                radius: 27,
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                child: Row(
-                  children: [
-                    IconButton(
-                      tooltip: tr(
-                        useRecords ? 'Health context on' : 'Chat context',
-                      ),
-                      icon: Icon(
-                        useRecords ? Icons.folder_shared : Icons.add,
-                        color: blue,
-                      ),
-                      onPressed: blocked ? null : () => options(state),
+            Container(
+              decoration: const BoxDecoration(
+                border: Border(top: BorderSide(color: border, width: 1.5)),
+              ),
+              padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
+              child: Row(
+                children: [
+                  _roundButton(
+                    tooltip: tr('Dictate symptoms'),
+                    size: 62,
+                    edge: purple,
+                    icon: const Icon(
+                      Icons.mic_none_rounded,
+                      color: purple,
+                      size: 30,
                     ),
-                    Expanded(
-                      child: TextField(
-                        controller: input,
-                        enabled: !blocked && account != null,
-                        minLines: 1,
-                        maxLines: 4,
-                        maxLength: 2000,
-                        decoration: InputDecoration(
-                          hintText: tr('Ask Med.ai'),
-                          counterText: '',
-                          filled: false,
-                          border: InputBorder.none,
-                          enabledBorder: InputBorder.none,
-                          focusedBorder: InputBorder.none,
-                          disabledBorder: InputBorder.none,
+                    onTap: blocked || account == null ? null : speech,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: TextField(
+                      controller: input,
+                      enabled: !blocked && account != null,
+                      minLines: 1,
+                      maxLines: 4,
+                      maxLength: 2000,
+                      style: const TextStyle(fontSize: 17),
+                      decoration: InputDecoration(
+                        hintText: tr('Ask Med.ai'),
+                        hintMaxLines: 1,
+                        counterText: '',
+                        filled: true,
+                        fillColor: soft,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 18,
+                          vertical: 16,
+                        ),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(30),
+                          borderSide: const BorderSide(
+                            color: Color(0xFFCFDBFF),
+                            width: 1.5,
+                          ),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(30),
+                          borderSide: const BorderSide(
+                            color: Color(0xFFCFDBFF),
+                            width: 1.5,
+                          ),
+                        ),
+                        disabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(30),
+                          borderSide: const BorderSide(
+                            color: border,
+                            width: 1.5,
+                          ),
                         ),
                       ),
                     ),
-                    IconButton(
-                      tooltip: tr('Dictate symptoms'),
-                      icon: const Icon(Icons.mic_none),
-                      onPressed: blocked || account == null ? null : speech,
+                  ),
+                  const SizedBox(width: 10),
+                  _roundButton(
+                    tooltip: tr('Send message'),
+                    size: 62,
+                    fill: gradient,
+                    icon: const Icon(
+                      Icons.send_rounded,
+                      color: Colors.white,
+                      size: 28,
                     ),
-                    IconButton.filled(
-                      tooltip: 'Send message',
-                      icon: const Icon(Icons.arrow_upward),
-                      onPressed: blocked || account == null ? null : send,
-                    ),
-                  ],
-                ),
+                    onTap: blocked || account == null ? null : send,
+                  ),
+                ],
               ),
             ),
             Text(
@@ -641,7 +785,7 @@ class _AiStudioState extends State<AiStudio> {
                     : 'AI can make mistakes. Check important information.',
               ),
               textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 10, color: muted),
+              style: const TextStyle(fontSize: 13, color: ink2),
             ),
             gap(6),
             SafeArea(top: false, child: const BottomBar(tab: 4)),
@@ -656,14 +800,14 @@ class _AiStudioState extends State<AiStudio> {
     child: Container(
       constraints: const BoxConstraints(maxWidth: 340),
       margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(13),
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
       decoration: BoxDecoration(
-        color: const Color(0xffe9efff),
-        borderRadius: BorderRadius.circular(20),
+        gradient: const LinearGradient(colors: [purple, Color(0xFF1F7BFF)]),
+        borderRadius: BorderRadius.circular(22),
       ),
       child: SelectableText(
         text,
-        style: const TextStyle(fontSize: 14, height: 1.45),
+        style: const TextStyle(fontSize: 17, height: 1.45, color: Colors.white),
       ),
     ),
   );
@@ -687,23 +831,11 @@ class _AiStudioState extends State<AiStudio> {
     final health = _rows(turn['health']);
     final answer = turn['answer'] as String? ?? '';
     final lines = answer.isEmpty ? <String>[] : answer.split('\n');
-    return StudioSurface(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    final speakingThis = identical(speaking, turn);
+    return _assistantBox(
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Mark(size: 27),
-              SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  tr('Med.ai Assistant'),
-                  style: TextStyle(fontWeight: FontWeight.bold),
-                ),
-              ),
-            ],
-          ),
-          gap(10),
           if (triage.isNotEmpty && triage['level'] != 'general')
             _triageCard(triage, bn),
           for (final line in lines)
@@ -827,10 +959,153 @@ class _AiStudioState extends State<AiStudio> {
             ),
             Text(tr(questions.first)),
           ],
+          gap(8),
+          Text(
+            [
+              if (_rows(turn['report_details']).isNotEmpty ||
+                  sources.isNotEmpty)
+                tr('Source: {value}').replaceAll('{value}', tr('your report')),
+              tr('not a replacement for a doctor\'s advice'),
+            ].join(' · '),
+            style: const TextStyle(fontSize: 14, height: 1.45, color: ink2),
+          ),
+          if (answer.trim().isNotEmpty) ...[
+            gap(12),
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size.fromHeight(52),
+                alignment: Alignment.centerLeft,
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                shape: const StadiumBorder(),
+                side: const BorderSide(color: Color(0xFFCDBEFF), width: 1.5),
+                backgroundColor: speakingThis ? purple : Colors.white,
+                foregroundColor: speakingThis ? Colors.white : purple,
+              ),
+              onPressed: () => listen(turn),
+              icon: Icon(
+                speakingThis ? Icons.stop_rounded : Icons.volume_up_outlined,
+                size: 24,
+              ),
+              label: Text(
+                tr(speakingThis ? 'Stop' : 'Listen'),
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );
   }
+
+  Widget _assistantBox(Widget child) => Align(
+    alignment: Alignment.centerLeft,
+    child: Padding(
+      padding: const EdgeInsets.only(right: 14),
+      child: Material(
+        color: soft,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(22),
+          side: const BorderSide(color: border, width: 1.5),
+        ),
+        child: Padding(padding: const EdgeInsets.all(18), child: child),
+      ),
+    ),
+  );
+
+  Widget _roundButton({
+    required String tooltip,
+    required Widget icon,
+    VoidCallback? onTap,
+    double size = 56,
+    Gradient? fill,
+    Color? edge,
+  }) => Tooltip(
+    message: tooltip,
+    child: Semantics(
+      button: true,
+      label: tooltip,
+      child: Opacity(
+        opacity: onTap == null ? 0.5 : 1,
+        child: Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: fill == null ? Colors.white : null,
+            gradient: fill,
+            border: fill == null
+                ? Border.all(
+                    color: edge ?? border,
+                    width: edge == null ? 1.5 : 2.5,
+                  )
+                : null,
+            boxShadow: fill == null
+                ? null
+                : const [
+                    BoxShadow(
+                      color: Color(0x332060FF),
+                      blurRadius: 12,
+                      offset: Offset(0, 4),
+                    ),
+                  ],
+          ),
+          child: Material(
+            type: MaterialType.transparency,
+            shape: const CircleBorder(),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: onTap,
+              child: Center(child: icon),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+
+  Widget _dangerCard(BuildContext c) => Container(
+    margin: const EdgeInsets.only(top: 4, bottom: 10),
+    padding: const EdgeInsets.all(18),
+    decoration: BoxDecoration(
+      color: const Color(0xFFFFF0F0),
+      borderRadius: BorderRadius.circular(22),
+      border: Border.all(color: const Color(0xFFF5B5B8), width: 1.5),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          tr('Do not wait with these symptoms'),
+          style: const TextStyle(
+            fontSize: 19,
+            fontWeight: FontWeight.w800,
+            color: Color(0xFFB0151F),
+          ),
+        ),
+        gap(6),
+        Text(
+          tr('Chest pain, trouble breathing or fainting: get help now.'),
+          style: const TextStyle(fontSize: 16, height: 1.5, color: navy),
+        ),
+        gap(12),
+        FilledButton(
+          style: FilledButton.styleFrom(
+            minimumSize: const Size.fromHeight(54),
+            shape: const StadiumBorder(),
+            backgroundColor: const Color(0xFFC4161F),
+          ),
+          onPressed: () => go(c, 'ambulance-sos'),
+          child: Text(
+            tr('Emergency help'),
+            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+          ),
+        ),
+      ],
+    ),
+  );
 
   List<String> _followUp(Map<String, dynamic> triage) =>
       (triage['follow_up'] as List? ?? const [])
@@ -960,7 +1235,7 @@ class _AiStudioState extends State<AiStudio> {
             .replaceAll('**', '')
             .replaceFirst(RegExp(r'^[-*]\s+'), '• '),
         style: TextStyle(
-          fontSize: heading ? 16 : 14,
+          fontSize: heading ? 18 : 16.5,
           height: 1.5,
           fontWeight: heading ? FontWeight.w700 : FontWeight.normal,
           color: navy,

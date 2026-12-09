@@ -4,6 +4,8 @@ import '../report_types.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'report_chat.dart';
+import 'history_live.dart';
 import 'package:flutter/foundation.dart' show Uint8List;
 import 'package:image_picker/image_picker.dart';
 
@@ -61,77 +63,159 @@ class _DocumentsLiveState extends State<DocumentsLive> {
         }
       });
     }
+    final report = widget.reportOnly || sourceKind == 'Lab Report';
+    final step = current != null ? 2 : (busy || image != null ? 1 : 0);
+    Widget choice(String label, bool on, VoidCallback? tap) => Expanded(
+      child: Material(
+        color: on ? navy : Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: BorderSide(
+            color: on ? navy : const Color(0xFFCFDBFF),
+            width: 1.5,
+          ),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(18),
+          onTap: tap,
+          child: SizedBox(
+            height: 58,
+            child: Center(
+              child: Text(
+                tr(label).replaceAll(' (writing)', ''),
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                  color: on ? Colors.white : navy,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
     return AppFrame(
       back: true,
       title: tr(
-        widget.reportOnly
-            ? 'Upload report'
-            : 'Scan prescription or upload a report',
+        widget.reportOnly ? 'Upload report' : 'Add report / prescription',
       ),
       tab: widget.reportOnly ? 1 : 0,
-      subtitle: tr(
-        widget.reportOnly
-            ? 'Med.ai automatically identifies the report type. If needed, the image is read by your configured Groq service.'
-            : 'Take a clear photo. Prescription scanning starts automatically.',
-      ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SyncStatus(),
-          if (!widget.reportOnly && sourceKind == 'Lab Report')
-            note(
-              tr(
-                'Med.ai automatically identifies the report type. If needed, the image is read by your configured Groq service.',
-              ),
-              color: blue,
-            ),
-          if (!widget.reportOnly)
-            Segments(
-              labels: const ['Prescription', 'Lab Report'],
-              value: sourceKind == 'Prescription' ? 0 : 1,
-              onChanged: (v) {
-                if (!busy)
-                  setState(
-                    () => sourceKind = v == 0 ? 'Prescription' : 'Lab Report',
-                  );
-              },
-            ),
-          if (widget.reportOnly || sourceKind == 'Lab Report')
-            DropdownButtonFormField<String>(
-              initialValue: s.docLanguage,
-              decoration: InputDecoration(labelText: tr('OCR language')),
-              items: [
-                DropdownMenuItem(value: 'eng', child: Text(tr('English'))),
-                DropdownMenuItem(value: 'ben', child: Text(tr('Bengali'))),
-                DropdownMenuItem(
-                  value: 'eng+ben',
-                  child: Text(tr('Mixed English + Bengali')),
-                ),
-              ],
-              onChanged: (v) => s.docLanguage = v!,
-            ),
-          gap(15),
+          if (s.syncing || s.conflict || s.error != null) const SyncStatus(),
           Row(
             children: [
-              Expanded(
-                child: rowTile(
-                  Icons.camera_alt_outlined,
-                  tr('Take Photo'),
-                  tr('Use your camera'),
-                  busy ? null : () => pick(ImageSource.camera),
+              for (final (i, label) in const [
+                (0, '1 · Photo'),
+                (1, '2 · Reading'),
+                (2, '3 · Check'),
+              ]) ...[
+                if (i > 0) const SizedBox(width: 6),
+                Expanded(
+                  child: Container(
+                    height: 46,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: i == step ? navy : soft,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Text(
+                      digits(tr(label)),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: i == step ? Colors.white : ink2,
+                      ),
+                    ),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: rowTile(
-                  Icons.photo_outlined,
-                  tr('Upload File'),
-                  tr('Choose JPG or PNG'),
-                  busy ? null : () => pick(ImageSource.gallery),
-                ),
-              ),
+              ],
             ],
           ),
+          gap(14),
+          _SourceButton(
+            icon: Icons.photo_camera_outlined,
+            title: tr('Take Photo'),
+            sub: tr('With the camera'),
+            strong: true,
+            onTap: busy ? null : () => pick(ImageSource.camera),
+          ),
+          gap(14),
+          _SourceButton(
+            icon: Icons.file_upload_outlined,
+            title: tr('Take from a file'),
+            sub: tr('JPG or PNG picture'),
+            onTap: busy ? null : () => pick(ImageSource.gallery),
+          ),
+          if (!widget.reportOnly) ...[
+            gap(18),
+            Text(
+              tr('What is it?'),
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                color: navy,
+              ),
+            ),
+            gap(8),
+            Row(
+              children: [
+                choice(
+                  'Prescription',
+                  !report,
+                  busy
+                      ? null
+                      : () => setState(() => sourceKind = 'Prescription'),
+                ),
+                const SizedBox(width: 8),
+                choice(
+                  'Lab Report',
+                  report,
+                  busy ? null : () => setState(() => sourceKind = 'Lab Report'),
+                ),
+              ],
+            ),
+          ],
+          if (report) ...[
+            gap(18),
+            Text(
+              tr('Language of the writing'),
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                color: navy,
+              ),
+            ),
+            gap(8),
+            Row(
+              children: [
+                for (final (i, code, label) in const [
+                  (0, 'ben', 'Bangla (writing)'),
+                  (1, 'eng', 'English (writing)'),
+                  (2, 'eng+ben', 'Both'),
+                ]) ...[
+                  if (i > 0) const SizedBox(width: 8),
+                  choice(
+                    label,
+                    s.docLanguage == code,
+                    () => setState(() => s.docLanguage = code),
+                  ),
+                ],
+              ],
+            ),
+          ],
+          gap(12),
+          Text(
+            tr(
+              'Take the photo in good light with the whole paper in the frame.',
+            ),
+            style: const TextStyle(fontSize: 15, color: ink2),
+          ),
+          gap(12),
           if (image != null) ...[
             ClipRRect(
               borderRadius: BorderRadius.circular(14),
@@ -306,6 +390,106 @@ class _DocumentsLiveState extends State<DocumentsLive> {
   }
 }
 
+class _SourceButton extends StatelessWidget {
+  const _SourceButton({
+    required this.icon,
+    required this.title,
+    required this.sub,
+    required this.onTap,
+    this.strong = false,
+  });
+  final IconData icon;
+  final String title, sub;
+  final VoidCallback? onTap;
+  final bool strong;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: Colors.transparent,
+    child: Ink(
+      decoration: BoxDecoration(
+        gradient: strong ? violetGradient : null,
+        color: strong ? null : const Color(0xFFE5EFFF),
+        borderRadius: BorderRadius.circular(26),
+        border: strong
+            ? null
+            : Border.all(color: const Color(0xFFBFD8FF), width: 1.5),
+        boxShadow: strong
+            ? const [
+                BoxShadow(
+                  color: Color(0x332060FF),
+                  blurRadius: 18,
+                  offset: Offset(0, 6),
+                ),
+              ]
+            : null,
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(26),
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: strong ? 164 : 106),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: strong
+                ? Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(icon, size: 48, color: Colors.white),
+                      gap(6),
+                      Text(
+                        title,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 24,
+                          fontWeight: FontWeight.w800,
+                          color: Colors.white,
+                        ),
+                      ),
+                      Text(
+                        sub,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ],
+                  )
+                : Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(icon, size: 40, color: blue),
+                      const SizedBox(width: 14),
+                      Flexible(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              title,
+                              style: const TextStyle(
+                                fontSize: 21,
+                                fontWeight: FontWeight.w800,
+                                color: navy,
+                              ),
+                            ),
+                            Text(
+                              sub,
+                              style: const TextStyle(fontSize: 16, color: ink2),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 class RecordsLive extends StatelessWidget {
   const RecordsLive({super.key, this.history = false});
   final bool history;
@@ -352,6 +536,11 @@ class RecordsLive extends StatelessWidget {
   @override
   Widget build(BuildContext c) {
     if (!history) return const ReportsLibrary();
+    return HistoryLive(onCancelQueued: cancelQueued);
+  }
+
+  // The previous history list, kept for reference by older routes.
+  Widget legacyHistory(BuildContext c) {
     final s = Scope.of(c);
     return AppFrame(
       title: tr(history ? 'Your Health History' : 'Reports and History'),
@@ -506,19 +695,29 @@ class ReportsLibrary extends StatefulWidget {
 }
 
 class _ReportsLibraryState extends State<ReportsLibrary> {
-  bool byDoctor = false;
+  // all, lab or rx (prescriptions).
+  String filter = 'all';
   String query = '';
 
   @override
   Widget build(BuildContext context) {
     final state = Scope.of(context);
-    final reports =
+    bool lab(Map<String, dynamic> d) => d['kind'] == 'Lab Report';
+    final docs =
         state.documents
-            .where((d) => d['kind'] == 'Lab Report')
+            .where(
+              (d) => switch (filter) {
+                'lab' => lab(d),
+                'rx' => d['kind'] == 'Prescription',
+                _ => true,
+              },
+            )
             .where(
               (d) =>
+                  query.isEmpty ||
                   [
                     reportTitle(d),
+                    d['kind'],
                     d['test_name'],
                     d['requested_by'],
                     reportDay(d),
@@ -529,95 +728,282 @@ class _ReportsLibraryState extends State<ReportsLibrary> {
             )
             .toList()
           ..sort((a, b) => reportDay(b).compareTo(reportDay(a)));
-    final groups = <String, List<Map<String, dynamic>>>{};
-    for (final d in reports) {
-      final key = byDoctor
-          ? (d['requested_by'] as String? ?? '').trim().toLowerCase()
-          : reportDay(d).substring(0, 7);
-      (groups[key] ??= []).add(d);
-    }
-    final keys = groups.keys.toList();
-    if (byDoctor && keys.remove('')) keys.add('');
+    final allSaved = state.documents.every((d) => d['uploaded'] == true);
     return AppFrame(
-      title: tr('Your reports'),
-      subtitle: tr('Find reports by test name, date, or doctor.'),
+      title: tr('My reports'),
+      subtitle: tr('Reports and prescriptions in one place'),
       tab: 1,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SyncStatus(),
-          Segments(
-            labels: const ['Recent', 'By doctor'],
-            value: byDoctor ? 1 : 0,
-            onChanged: (value) => setState(() => byDoctor = value == 1),
-          ),
-          TextField(
-            decoration: InputDecoration(
-              prefixIcon: Icon(Icons.search),
-              labelText: tr('Search reports'),
+          if (state.syncing || state.conflict || state.error != null)
+            const SyncStatus(),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: gradient,
+              borderRadius: BorderRadius.circular(32),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x402460F0),
+                  blurRadius: 22,
+                  offset: Offset(0, 10),
+                ),
+              ],
             ),
-            onChanged: (value) =>
-                setState(() => query = value.trim().toLowerCase()),
+            child: TextButton.icon(
+              style: TextButton.styleFrom(
+                foregroundColor: Colors.white,
+                minimumSize: const Size.fromHeight(64),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(32),
+                ),
+              ),
+              onPressed: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => const DocumentsLive(reportOnly: true),
+                ),
+              ),
+              icon: const Icon(Icons.photo_camera_outlined, size: 26),
+              label: Text(
+                tr('Add a new report'),
+                style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
           ),
           gap(14),
-          if (reports.isEmpty)
-            note(
-              tr(
-                query.isEmpty
-                    ? 'Upload a report to get started.'
-                    : 'No reports match your search.',
-              ),
-              color: blue,
-            ),
-          for (final key in keys) ...[
-            Heading(
-              tr(
-                byDoctor
-                    ? (key.isEmpty
-                          ? 'No doctor listed'
-                          : (groups[key]!.first['requested_by'] as String)
-                                .trim())
-                    : MaterialLocalizations.of(
-                        context,
-                      ).formatMonthYear(DateTime.parse(key + '-01')),
-              ),
-            ),
-            for (final d in groups[key]!)
-              rowTile(
-                Icons.description_outlined,
-                tr(reportTitle(d)),
-                tr(
-                  [
-                    d['test_name'] ??
-                        (d['uploaded'] == true
-                            ? 'Report type not identified'
-                            : 'Queued for upload'),
-                    (d['report_date'] == null ? 'Uploaded ' : '') +
-                        reportDay(d),
-                    if (!byDoctor && d['requested_by'] != null)
-                      'Requested by ' + (d['requested_by'] as String),
-                    if (d['uploaded'] == true && d['report_reviewed'] != true)
-                      'Review details',
-                  ].join('\n'),
-                ),
-                () => openReport(context, d),
-              ),
-          ],
-          gap(12),
-          ActionButton(
-            tr('Upload report'),
-            icon: Icons.add,
-            onTap: () => Navigator.of(context).push<void>(
-              MaterialPageRoute(
-                builder: (_) => const DocumentsLive(reportOnly: true),
-              ),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final (id, label) in const [
+                  ('all', 'All'),
+                  ('lab', 'Lab reports'),
+                  ('rx', 'Prescriptions'),
+                ]) ...[
+                  ChoiceChip(
+                    showCheckmark: false,
+                    selected: filter == id,
+                    onSelected: (_) => setState(() => filter = id),
+                    selectedColor: navy,
+                    backgroundColor: Colors.white,
+                    side: BorderSide(
+                      color: filter == id ? navy : const Color(0xFFCFDBFF),
+                      width: 1.5,
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
+                    shape: const StadiumBorder(),
+                    label: Text(
+                      tr(label),
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: filter == id ? Colors.white : navy,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                ],
+              ],
             ),
           ),
           gap(12),
+          if (state.documents.isNotEmpty)
+            Container(
+              margin: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: allSaved
+                    ? const Color(0xFFE9FAF4)
+                    : const Color(0xFFFFF4D6),
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    allSaved
+                        ? Icons.cloud_done_outlined
+                        : Icons.cloud_upload_outlined,
+                    color: allSaved
+                        ? const Color(0xFF0A6B51)
+                        : const Color(0xFF8A5A00),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      tr(
+                        allSaved
+                            ? 'All reports are saved safely'
+                            : 'Some reports are waiting to upload',
+                      ),
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        color: allSaved
+                            ? const Color(0xFF0A6B51)
+                            : const Color(0xFF8A5A00),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          if (docs.isEmpty)
+            note(tr('Upload a report to get started.'), color: blue),
+          for (final d in docs) _ReportCard(report: d, lab: lab(d)),
+        ],
+      ),
+    );
+  }
+}
 
-          TextButton(
-            onPressed: () => go(context, 'history'),
-            child: Text(tr('View all medical documents')),
+class _ReportCard extends StatelessWidget {
+  const _ReportCard({required this.report, required this.lab});
+  final Map<String, dynamic> report;
+  final bool lab;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = report;
+    final uploaded = d['uploaded'] == true;
+    final title = lab ? reportTitle(d) : (d['kind'] as String? ?? 'Document');
+    final meta = [
+      if (lab)
+        d['test_name'] as String? ??
+            (uploaded ? 'Report type not identified' : null),
+      if (!lab) d['kind'] as String?,
+      reportDay(d),
+      if (d['requested_by'] != null)
+        'Requested by ' + (d['requested_by'] as String),
+      if (!uploaded) 'Queued for upload',
+    ].whereType<String>().map(tr).join(' · ');
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: border, width: 1.5),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x0F2060FF),
+            blurRadius: 14,
+            offset: Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 52,
+                height: 52,
+                decoration: BoxDecoration(
+                  color: lab
+                      ? const Color(0xFFE5EFFF)
+                      : const Color(0xFFEDE8FF),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Icon(
+                  Icons.description_outlined,
+                  size: 26,
+                  color: lab ? blue : purple,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      tr(title),
+                      style: const TextStyle(
+                        fontSize: 19,
+                        fontWeight: FontWeight.w700,
+                        color: navy,
+                      ),
+                    ),
+                    Text(
+                      meta,
+                      style: const TextStyle(fontSize: 15, color: ink2),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          gap(10),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size.fromHeight(50),
+                    side: const BorderSide(
+                      color: Color(0xFFCFDBFF),
+                      width: 1.5,
+                    ),
+                    foregroundColor: const Color(0xFF145AE0),
+                    shape: const StadiumBorder(),
+                  ),
+                  onPressed: () => lab
+                      ? openReport(context, d)
+                      : Navigator.push(
+                          context,
+                          MaterialPageRoute<void>(
+                            builder: (_) => DocumentViewer(id: d['id'], tab: 1),
+                          ),
+                        ),
+                  child: Text(
+                    tr(lab ? 'See results' : 'Open'),
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+              if (lab && uploaded) ...[
+                const SizedBox(width: 8),
+                Expanded(
+                  child: DecoratedBox(
+                    decoration: const BoxDecoration(
+                      gradient: violetGradient,
+                      borderRadius: BorderRadius.all(Radius.circular(25)),
+                    ),
+                    child: TextButton.icon(
+                      style: TextButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        minimumSize: const Size.fromHeight(50),
+                        shape: const StadiumBorder(),
+                      ),
+                      onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute<void>(
+                          builder: (_) =>
+                              ReportChat(documentId: d['id'] as String),
+                        ),
+                      ),
+                      icon: const Icon(Icons.auto_awesome, size: 18),
+                      label: Text(
+                        tr('Ask AI'),
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ],
           ),
         ],
       ),

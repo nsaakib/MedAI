@@ -6,7 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../design.dart';
 import '../services/doctors_directory.dart';
 
-const _secondary = Color(0xff52658f);
+const _secondary = ink2;
 
 class DoctorsLive extends StatefulWidget {
   const DoctorsLive({super.key, this.initialDivision, this.initialSpecialty});
@@ -119,6 +119,7 @@ class _DoctorsLiveState extends State<DoctorsLive> {
           _DoctorCard(
             padding: 0,
             child: TextField(
+              style: const TextStyle(fontSize: 18),
               onChanged: (value) => setState(() => query = value),
               textInputAction: TextInputAction.search,
               decoration: InputDecoration(
@@ -136,8 +137,15 @@ class _DoctorsLiveState extends State<DoctorsLive> {
             children: [
               Expanded(child: Heading(tr('Specialties'))),
               TextButton(
+                style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
                 onPressed: () => chooseSpecialty(specialties),
-                child: Text(tr('See all →')),
+                child: Text(
+                  tr('See all →'),
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
               ),
             ],
           ),
@@ -167,6 +175,7 @@ class _DoctorsLiveState extends State<DoctorsLive> {
             Align(
               alignment: Alignment.centerLeft,
               child: InputChip(
+                labelStyle: const TextStyle(fontSize: 16, color: navy),
                 label: Text(tr(specialty!)),
                 onDeleted: () => setState(() => specialty = null),
               ),
@@ -175,6 +184,7 @@ class _DoctorsLiveState extends State<DoctorsLive> {
           Wrap(
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
+            runSpacing: 8,
             children: [
               Text(
                 tr('Matching doctors'),
@@ -193,14 +203,33 @@ class _DoctorsLiveState extends State<DoctorsLive> {
                   for (final area in divisions)
                     PopupMenuItem(value: area, child: Text(tr(area))),
                 ],
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    vertical: 12,
-                    horizontal: 4,
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  decoration: ShapeDecoration(
+                    color: soft,
+                    shape: const StadiumBorder(
+                      side: BorderSide(color: Color(0xFFCFDBFF), width: 1.5),
+                    ),
                   ),
-                  child: Text(
-                    tr('${division ?? 'All divisions'} ▾'),
-                    style: const TextStyle(color: blue),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.place_outlined, color: blue, size: 20),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          tr(division ?? 'All divisions'),
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Color(0xFF145AE0),
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      const Icon(Icons.arrow_drop_down, color: blue),
+                    ],
                   ),
                 ),
               ),
@@ -213,11 +242,10 @@ class _DoctorsLiveState extends State<DoctorsLive> {
           if (listings == null && !unavailable)
             const Center(child: CircularProgressIndicator())
           else if (listings == null)
-            _DoctorCard(
-              child: TextButton(
-                onPressed: load,
-                child: Text(tr('Directory unavailable. Retry')),
-              ),
+            SoftButton(
+              'Directory unavailable. Retry',
+              icon: Icons.refresh,
+              onTap: load,
             )
           else if (matches.isEmpty)
             const _DoctorCard(
@@ -229,11 +257,11 @@ class _DoctorsLiveState extends State<DoctorsLive> {
             for (final doctor in matches)
               _DoctorCard(
                 key: ValueKey(doctor.id),
-                padding: 10,
+                padding: 12,
                 onTap: () => go(context, 'doctor-profile', arguments: doctor),
                 child: Row(
                   children: [
-                    _Portrait(doctor, width: 64, height: 64),
+                    _Portrait(doctor, width: 72, height: 72),
                     const SizedBox(width: 11),
                     Expanded(
                       child: Column(
@@ -243,6 +271,7 @@ class _DoctorsLiveState extends State<DoctorsLive> {
                             tr(doctor.name),
                             style: const TextStyle(
                               color: navy,
+                              fontSize: 18,
                               fontWeight: FontWeight.w800,
                             ),
                           ),
@@ -256,12 +285,12 @@ class _DoctorsLiveState extends State<DoctorsLive> {
                                   ? 'Hours not listed'
                                   : doctor.hours,
                             ),
-                            maxLines: 1,
+                            maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
-                              color: Color(0xff087160),
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
+                              color: Color(0xFF0A6B51),
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
                         ],
@@ -274,11 +303,11 @@ class _DoctorsLiveState extends State<DoctorsLive> {
                         borderRadius: BorderRadius.all(Radius.circular(10)),
                       ),
                       child: Padding(
-                        padding: EdgeInsets.all(8),
+                        padding: EdgeInsets.all(11),
                         child: Icon(
                           Icons.arrow_forward,
                           color: Colors.white,
-                          size: 16,
+                          size: 22,
                         ),
                       ),
                     ),
@@ -303,12 +332,13 @@ class _DoctorsLiveState extends State<DoctorsLive> {
             borderRadius: BorderRadius.circular(14),
             onTap: () => setState(() => specialty = selected ? null : label),
             child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 5),
+              padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 6),
               child: Column(
                 children: [
                   Icon(
                     selected ? Icons.check_circle_outline : icon,
                     color: Colors.white,
+                    size: 30,
                   ),
                   gap(6),
                   Text(
@@ -316,8 +346,8 @@ class _DoctorsLiveState extends State<DoctorsLive> {
                     textAlign: TextAlign.center,
                     style: const TextStyle(
                       color: Colors.white,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                 ],
@@ -347,7 +377,7 @@ class DoctorProfileLive extends StatelessWidget {
         Text(
           tr(doctor.name),
           style: const TextStyle(
-            fontSize: 27,
+            fontSize: 28,
             color: navy,
             fontWeight: FontWeight.w800,
           ),
@@ -397,9 +427,13 @@ class DoctorProfileLive extends StatelessWidget {
           ],
           action: doctor.url('source_url') == null
               ? null
-              : TextButton(
-                  onPressed: () => _open(context, doctor.url('source_url')!),
-                  child: Text(tr('Open listing source')),
+              : Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: SoftButton(
+                    'Open listing source',
+                    icon: Icons.open_in_new,
+                    onTap: () => _open(context, doctor.url('source_url')!),
+                  ),
                 ),
         ),
         _primary(
@@ -438,31 +472,26 @@ class DoctorAppointmentLive extends StatelessWidget {
             'Call clinic · ${doctor.field('appointment_hotline')}',
             () => _open(context, doctor.phone!),
           ),
+        if (doctor.phone != null) gap(10),
         if (doctor.url('appointment_url') case final url?)
-          TextButton(
-            onPressed: () => _open(context, url),
-            child: Text(tr('Open clinic appointment page')),
+          SoftButton(
+            'Open clinic appointment page',
+            icon: Icons.event_available_outlined,
+            onTap: () => _open(context, url),
           ),
         if (doctor.url('source_url') case final url?)
-          TextButton(
-            onPressed: () => _open(context, url),
-            child: Text(tr('View clinic listing')),
+          SoftButton(
+            'View clinic listing',
+            icon: Icons.open_in_new,
+            onTap: () => _open(context, url),
           ),
       ],
     ),
   );
 }
 
-Widget _primary(String label, VoidCallback action) => FilledButton(
-  style: FilledButton.styleFrom(
-    backgroundColor: blue,
-    foregroundColor: Colors.white,
-    minimumSize: const Size.fromHeight(46),
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-  ),
-  onPressed: action,
-  child: Text(tr(label), textAlign: TextAlign.center),
-);
+Widget _primary(String label, VoidCallback action) =>
+    ActionButton(tr(label), icon: null, onTap: action);
 
 const _cardShadow = [
   BoxShadow(color: Color(0x14183469), blurRadius: 18, offset: Offset(0, 6)),
@@ -482,7 +511,7 @@ class _DoctorCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const radius = BorderRadius.all(Radius.circular(16));
+    const radius = BorderRadius.all(Radius.circular(22));
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: DecoratedBox(
@@ -519,7 +548,7 @@ Widget _tag(String label, String value, Color fill, Color foreground) =>
           Text(
             tr(label),
             style: TextStyle(
-              fontSize: 11,
+              fontSize: 14,
               fontWeight: FontWeight.w600,
               color: foreground,
             ),
@@ -530,7 +559,7 @@ Widget _tag(String label, String value, Color fill, Color foreground) =>
             style: TextStyle(
               fontWeight: FontWeight.w700,
               color: foreground,
-              fontSize: 12,
+              fontSize: 16,
             ),
           ),
         ],
@@ -554,7 +583,11 @@ Widget _section(String title, List<String> lines, {Widget? action}) =>
         children: [
           Text(
             tr(title),
-            style: const TextStyle(color: navy, fontWeight: FontWeight.w800),
+            style: const TextStyle(
+              color: navy,
+              fontSize: 18,
+              fontWeight: FontWeight.w800,
+            ),
           ),
           for (final line in lines.where((s) => s.isNotEmpty)) ...[
             gap(4),
@@ -575,7 +608,7 @@ class _Detail extends StatelessWidget {
     tr(text),
     maxLines: maxLines,
     overflow: maxLines == null ? null : TextOverflow.ellipsis,
-    style: const TextStyle(fontSize: 13, color: _secondary),
+    style: const TextStyle(fontSize: 16, color: _secondary, height: 1.4),
   );
 }
 

@@ -4,8 +4,9 @@ import 'package:flutter/material.dart';
 
 import '../design.dart';
 import '../models.dart';
-import 'documents_live.dart';
+import 'report_chat.dart';
 import 'health_live.dart';
+import '../services/medicine_schedule.dart';
 
 const _labels = {
   'systolic_bp': 'Systolic blood pressure',
@@ -186,9 +187,11 @@ class _HealthDashboardState extends State<HealthDashboard> {
                     onChanged: (v) => value = v.trim(),
                     validator: (_) {
                       final number = double.tryParse(value);
-                      return tr(number == null || !number.isFinite || number < 0
-                          ? 'Enter the result as a number.'
-                          : null);
+                      return tr(
+                        number == null || !number.isFinite || number < 0
+                            ? 'Enter the result as a number.'
+                            : null,
+                      );
                     },
                   ),
                 ],
@@ -248,221 +251,116 @@ class _HealthDashboardState extends State<HealthDashboard> {
     return AppFrame(
       back: true,
       title: tr('Statistics'),
-      subtitle: tr('Review your readings, trends and uploaded lab reports.'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          StudioSurface(
-            color: const Color(0xffeaf1ff),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Icon(Icons.insights_outlined, color: blue),
-                gap(8),
-                Text(
-                  tr('Your health at a glance'),
-                  style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
-                ),
-                gap(6),
-                Text(
-                  tr('${readings.length} readings · ${reports.length} reports'),
-                ),
-                if (state.error != null)
-                  Text(
-                    tr('Showing device records. Some items may not be synced.'),
-                  ),
-                TextButton(
-                  onPressed: () => go(context, 'health'),
-                  child: Text(tr('Manage readings')),
-                ),
-              ],
-            ),
-          ),
-          Heading(tr('Measurements')),
-          for (final kind in kinds) ...[
+          const MeasureCard(),
+          for (final kind in kinds.where((k) => !_labels.containsKey(k))) ...[
             _reading(kind, readings.where((r) => r['kind'] == kind).toList()),
             gap(12),
           ],
-          Heading(tr('Lab report trends')),
-          StudioSurface(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  tr(
-                    'Only clearly recognized values with units are plotted. Verify them against the original report. Different units are charted separately.',
-                  ),
-                ),
-                if (loading) const LinearProgressIndicator(),
-                TextButton.icon(
-                  onPressed: loading || busy
-                      ? null
-                      : () => refresh(state, generation),
-                  icon: const Icon(Icons.refresh),
-                  label: Text(tr('Refresh Statistics')),
-                ),
-              ],
+          gap(6),
+          Text(
+            tr('Lab report trends'),
+            style: const TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.w700,
+              color: navy,
             ),
           ),
-          gap(12),
+          gap(14),
+          if (loading) const LinearProgressIndicator(),
           if (!loading && rows(stats?['series']).isEmpty)
-            StudioSurface(
-              child: Text(
-                tr(
-                  'No chartable values from synced report text yet. Upload a clear lab report and refresh.',
-                ),
+            note(
+              tr(
+                reports.isEmpty
+                    ? 'Uploaded lab reports will appear here.'
+                    : 'No chartable values from synced report text yet. Upload a clear lab report and refresh.',
               ),
+              color: blue,
             ),
-          for (final series in rows(stats?['series'])) ...[
-            _labSeries(series, reports),
-            gap(12),
-          ],
-          if (busy) const LinearProgressIndicator(),
-          if (error != null) ...[
-            gap(10),
-            StudioSurface(child: Text(tr(error!))),
-          ],
-          TextButton.icon(
-            onPressed: () => go(context, 'ai-studio', arguments: true),
-            icon: const Icon(Icons.auto_awesome_outlined),
-            label: Text(tr('Discuss statistics in AI Chat')),
-          ),
-          gap(12),
-          Heading(tr('Lab reports')),
-          if (reports.isEmpty)
-            StudioSurface(
-              child: Text(tr('Uploaded lab reports will appear here.')),
-            ),
-          for (final report in reports) ...[
-            _reportCard(state, report, rows(stats?['reports'])),
-            gap(10),
-          ],
-          TextButton(
-            onPressed: () => go(context, 'records'),
-            child: Text(tr('Open Reports')),
-          ),
+          for (final series in rows(stats?['series']))
+            _trendRow(series, reports),
+          if (error != null) note(tr(error!), color: const Color(0xFFD9363E)),
         ],
       ),
     );
   }
 
-  Widget _labSeries(
+  /// One lab value: its name, how it moved, and the latest value. Tapping
+  /// opens questions about the report it came from.
+  Widget _trendRow(
     Map<String, dynamic> series,
     List<Map<String, dynamic>> reports,
   ) {
-    final points = rows(series['points']);
-    final dated = points.where((p) => p['date'] != null).toList()
-      ..sort((a, b) => (a['date'] as String).compareTo(b['date'] as String));
-    final sample = dated.reversed.take(12).toList().reversed.toList();
-    return StudioSurface(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            tr('${series['name']}'),
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-          ),
-          small(tr('${series['unit']} · ${points.length} extracted values')),
-          gap(8),
-          if (sample.length >= 2) ...[
-            SizedBox(
-              width: double.infinity,
-              height: 82,
-              child: CustomPaint(
-                painter: ReadingChart(
-                  sample.map((p) => (p['value'] as num).toDouble()).toList(),
-                ),
-              ),
-            ),
-            small(tr('Recent dated reports, in sequence')),
-          ] else
-            small(
-              tr('Two dated reports in the same unit are needed for a trend.'),
-            ),
-          for (final p in [
-            ...dated.reversed,
-            ...points.where((p) => p['date'] == null),
-          ].take(12))
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              dense: true,
-              title: Text(tr('${p['value']} ${series['unit']}')),
-              subtitle: Text(
-                tr(
-                  '${p['date'] ?? 'Undated'} · ${p['title']} · ${p['origin'] ?? 'OCR'}',
-                ),
-              ),
-              onTap: () => _openSource(p['document_id'], reports),
-            ),
-        ],
-      ),
-    );
-  }
-
-  void _openSource(dynamic id, List<Map<String, dynamic>> reports) {
-    for (final report in reports) {
-      if (report['id'] == id) {
-        if (report['statistics_stub'] == true) {
-          go(context, 'records');
-        } else {
-          openReport(context, report);
-        }
-        return;
-      }
-    }
-    go(context, 'records');
-  }
-
-  Widget _reportCard(
-    AppState state,
-    Map<String, dynamic> report,
-    List<Map<String, dynamic>> summaries,
-  ) {
-    final id = report['id'] as String;
-    final matched = summaries.where((r) => r['document_id'] == id).toList();
-    final info = matched.isEmpty ? null : matched.first;
-    final count = rows(info?['extracted']).length;
-    return StudioSurface(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.description_outlined, color: blue),
-            title: Text(tr('${report['report_title'] ?? 'Lab report'}')),
-            subtitle: Text(
-              tr(
-                report['uploaded'] != true
-                    ? 'Waiting to sync'
-                    : info == null
-                    ? 'Refresh to check results'
-                    : count > 0
-                    ? '$count chartable results'
-                    : info['has_text'] != true
-                    ? 'No OCR text yet'
-                    : 'OCR did not find values with supported units',
-              ),
-            ),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => _openSource(id, [report]),
-          ),
-          if (report['uploaded'] == true && info != null)
-            Wrap(
-              children: [
-                if (info['can_retry'] == true)
-                  TextButton(
-                    onPressed: busy || loading
-                        ? null
-                        : () => updateReport(state, id, 'ocr'),
-                    child: Text(tr('Retry OCR')),
+    final points =
+        rows(series['points']).where((p) => p['value'] is num).toList()..sort(
+          (a, b) => '${a['date'] ?? ''}'.compareTo('${b['date'] ?? ''}'),
+        );
+    if (points.isEmpty) return const SizedBox.shrink();
+    final last = points.last;
+    final unit = '${series['unit'] ?? ''}'.trim();
+    String value(Map<String, dynamic> p) => digits('${p['value']}');
+    final trend = points.length >= 2
+        ? tr('Earlier {value} → now {value}')
+              .replaceFirst('{value}', value(points[points.length - 2]))
+              .replaceFirst('{value}', value(last))
+        : tr('{value} · only one report').replaceFirst(
+            '{value}',
+            last['date'] == null ? tr('Undated') : digits('${last['date']}'),
+          );
+    final id = last['document_id'] as String?;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Material(
+        color: const Color(0xFFF5F8FF),
+        borderRadius: BorderRadius.circular(18),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(18),
+          onTap: id == null
+              ? null
+              : () => Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                    builder: (_) => ReportChat(documentId: id),
                   ),
-                TextButton(
-                  onPressed: busy || loading ? null : () => addValue(state, id),
-                  child: Text(tr('Enter lab value')),
+                ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        tr('${series['name']}'),
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                          color: navy,
+                        ),
+                      ),
+                      Text(
+                        trend,
+                        style: const TextStyle(fontSize: 15, color: ink2),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Text(
+                  '${value(last)}${unit.isEmpty ? '' : ' $unit'}',
+                  style: const TextStyle(
+                    fontSize: 19,
+                    fontWeight: FontWeight.w700,
+                    color: navy,
+                  ),
                 ),
               ],
             ),
-        ],
+          ),
+        ),
       ),
     );
   }
@@ -517,6 +415,342 @@ class _HealthDashboardState extends State<HealthDashboard> {
               ),
             ),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Readings by type, as designed: tabs, the latest value large, the last
+/// seven readings as a line, and today's reading entered right here.
+class MeasureCard extends StatefulWidget {
+  const MeasureCard({super.key});
+  @override
+  State<MeasureCard> createState() => _MeasureCardState();
+}
+
+class _MeasureCardState extends State<MeasureCard> {
+  static const tabs = [
+    ('bp', 'Pressure', 'mmHg'),
+    ('glucose', 'Sugar', 'mg/dL'),
+    ('weight', 'Weight', 'kg'),
+    ('heart_rate', 'Pulse', 'bpm'),
+  ];
+  String tab = 'bp';
+  bool adding = false, saving = false;
+  final first = TextEditingController(), second = TextEditingController();
+  String? problem;
+
+  @override
+  void dispose() {
+    first.dispose();
+    second.dispose();
+    super.dispose();
+  }
+
+  List<Map<String, dynamic>> _of(AppState s, String kind) =>
+      s.vitals.where((r) => r['kind'] == kind && r['value'] is num).toList()
+        ..sort(
+          (a, b) => '${a['measured_at']}'.compareTo('${b['measured_at']}'),
+        );
+
+  String _num(num v) => digits(v == v.roundToDouble() ? v.toInt() : v);
+
+  String _ago(String? iso) {
+    final t = DateTime.tryParse(iso ?? '')?.toLocal();
+    if (t == null) return '';
+    final days = DateTime.now().difference(t).inDays;
+    return tr(
+      days == 0
+          ? 'Today'
+          : days == 1
+          ? 'Yesterday'
+          : '{value} days ago',
+    ).replaceAll('{value}', digits(days));
+  }
+
+  Future<void> _save(AppState s) async {
+    final a = double.tryParse(rxText(first.text).trim());
+    final b = double.tryParse(rxText(second.text).trim());
+    bool okValue(double? n) => n != null && n.isFinite && n > 0 && n <= 10000;
+    if (!okValue(a) || (tab == 'bp' && !okValue(b))) {
+      setState(() => problem = tr('Enter a positive measurement up to 10000'));
+      return;
+    }
+    final now = DateTime.now().toUtc().toIso8601String();
+    final unit = tabs.firstWhere((t) => t.$1 == tab).$3;
+    final rows = [
+      for (final (kind, value)
+          in tab == 'bp'
+              ? [('systolic_bp', a!), ('diastolic_bp', b!)]
+              : [(tab, a!)])
+        {
+          'id': identifier(),
+          'kind': kind,
+          'value': value,
+          'unit': unit,
+          'measured_at': now,
+          'source': 'manual',
+        },
+    ];
+    setState(() {
+      saving = true;
+      problem = null;
+    });
+    s.vitals.addAll(rows);
+    try {
+      await s.commit();
+      first.clear();
+      second.clear();
+      if (mounted) setState(() => adding = false);
+    } catch (e) {
+      s.vitals.removeWhere(rows.contains);
+      if (mounted) setState(() => problem = tr('Could not save'));
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = Scope.of(context);
+    final main = _of(s, tab == 'bp' ? 'systolic_bp' : tab);
+    final low = tab == 'bp'
+        ? _of(s, 'diastolic_bp')
+        : const <Map<String, dynamic>>[];
+    final last = main.isEmpty ? null : main.last;
+    final unit = tabs.firstWhere((t) => t.$1 == tab).$3;
+    final value = last == null
+        ? null
+        : tab == 'bp' && low.isNotEmpty
+        ? '${_num(last['value'] as num)}/${_num(low.last['value'] as num)}'
+        : _num(last['value'] as num);
+    final series = main.reversed
+        .take(7)
+        .toList()
+        .reversed
+        .map((r) => (r['value'] as num).toDouble())
+        .toList();
+    Widget gradientButton(
+      String text,
+      VoidCallback? onTap, {
+      double height = 60,
+    }) => DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [Color(0xFF285BFF), Color(0xFF12B4F9)],
+        ),
+        borderRadius: BorderRadius.circular(height / 2),
+      ),
+      child: TextButton(
+        style: TextButton.styleFrom(
+          foregroundColor: Colors.white,
+          minimumSize: Size.fromHeight(height),
+          shape: const StadiumBorder(),
+        ),
+        onPressed: onTap,
+        child: Text(
+          text,
+          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+        ),
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              for (final (i, (id, label, _)) in tabs.indexed) ...[
+                if (i > 0) const SizedBox(width: 6),
+                Expanded(
+                  child: Material(
+                    color: tab == id ? navy : Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      side: tab == id
+                          ? BorderSide.none
+                          : const BorderSide(
+                              color: Color(0xFFCFDBFF),
+                              width: 1.5,
+                            ),
+                    ),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(16),
+                      onTap: () => setState(() {
+                        tab = id;
+                        adding = false;
+                        problem = null;
+                      }),
+                      child: SizedBox(
+                        height: 50,
+                        child: Center(
+                          child: Text(
+                            tr(label),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                              color: tab == id ? Colors.white : navy,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+          gap(14),
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(color: const Color(0xFFE6EDFF), width: 1.5),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x0F2060FF),
+                  blurRadius: 14,
+                  offset: Offset(0, 4),
+                ),
+              ],
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (value == null)
+                  Text(
+                    tr('No readings recorded'),
+                    style: const TextStyle(fontSize: 17, color: ink2),
+                  )
+                else ...[
+                  Text(
+                    '${tr('Latest')} · ${_ago(last!['measured_at'] as String?)}',
+                    style: const TextStyle(fontSize: 16, color: ink2),
+                  ),
+                  Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(
+                          text: value,
+                          style: const TextStyle(
+                            fontSize: 44,
+                            fontWeight: FontWeight.w700,
+                            color: navy,
+                            height: 1.1,
+                          ),
+                        ),
+                        TextSpan(
+                          text: '  ${tr(unit)}',
+                          style: const TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w600,
+                            color: navy,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+                if (series.length >= 2) ...[
+                  gap(8),
+                  SizedBox(
+                    height: 120,
+                    width: double.infinity,
+                    child: CustomPaint(painter: ReadingChart(series)),
+                  ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        tr(
+                          'Last {value} readings',
+                        ).replaceAll('{value}', digits(series.length)),
+                        style: const TextStyle(fontSize: 14, color: ink2),
+                      ),
+                      Text(
+                        tr('Latest'),
+                        style: const TextStyle(fontSize: 14, color: ink2),
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+          gap(14),
+          if (!adding)
+            gradientButton(
+              tr("+ Enter today's reading"),
+              () => setState(() => adding = true),
+            )
+          else
+            Container(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF5F8FF),
+                borderRadius: BorderRadius.circular(22),
+                border: Border.all(color: const Color(0xFFCFDBFF), width: 1.5),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: first,
+                          autofocus: true,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          style: const TextStyle(fontSize: 22),
+                          decoration: InputDecoration(
+                            labelText: tr(
+                              tab == 'bp'
+                                  ? 'Upper (systolic)'
+                                  : 'New reading ({value})',
+                            ).replaceAll('{value}', tr(unit)),
+                          ),
+                        ),
+                      ),
+                      if (tab == 'bp') ...[
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: TextField(
+                            controller: second,
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
+                            style: const TextStyle(fontSize: 22),
+                            decoration: InputDecoration(
+                              labelText: tr('Lower (diastolic)'),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                  if (problem != null) ...[
+                    gap(6),
+                    Text(
+                      problem!,
+                      style: const TextStyle(color: danger, fontSize: 15),
+                    ),
+                  ],
+                  gap(10),
+                  gradientButton(
+                    tr('Save'),
+                    saving ? null : () => _save(s),
+                    height: 56,
+                  ),
+                ],
+              ),
+            ),
         ],
       ),
     );

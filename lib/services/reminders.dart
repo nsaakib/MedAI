@@ -1,17 +1,15 @@
-import 'dart:typed_data';
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest.dart' as data;
 import 'package:timezone/timezone.dart' as tz;
 
-import 'reminder_slots.dart';
+import 'dose_alarm_bridge.dart';
+import 'dose_groups.dart';
 
-typedef _Dose = ({
-  Map<String, dynamic> row,
-  tz.TZDateTime time,
-  bool recurring,
-});
+/// Title, body and pop-up text for one grouped alarm, written by the app state.
+typedef DoseText = ({String title, String body, Map<String, Object> popup});
+typedef DoseDescriber =
+    DoseText Function(List<Map<String, dynamic>> rows, int hour, int minute);
 
 class ReminderService {
   final plugin = FlutterLocalNotificationsPlugin();
@@ -36,6 +34,12 @@ class ReminderService {
       await init();
       final android = _android;
       if (android == null) return false;
+      // Android 14+: lets the round alarm screen open over the lock screen.
+      try {
+        await android.requestFullScreenIntentPermission().timeout(
+          const Duration(seconds: 25),
+        );
+      } catch (_) {}
       if (await hasDeviceAlarmPermission()) return true;
       return await android.requestExactAlarmsPermission().timeout(
             const Duration(seconds: 25),
@@ -79,6 +83,7 @@ class ReminderService {
     bool exact = false,
     bool prompt = true,
     Map<String, String> medicineLabels = const {},
+    DoseDescriber? describe,
   }) async {
     final snapshot = reminders
         .map((r) => Map<String, dynamic>.from(r))
@@ -90,6 +95,7 @@ class ReminderService {
         exact: exact,
         prompt: prompt,
         medicineLabels: medicineLabels,
+        describe: describe,
       ),
     );
     _pendingSchedules = future.then<void>(
@@ -105,6 +111,7 @@ class ReminderService {
     required bool exact,
     required bool prompt,
     required Map<String, String> medicineLabels,
+    DoseDescriber? describe,
   }) async {
     await init();
     final android = _android;
@@ -131,7 +138,7 @@ class ReminderService {
     final location = tz.getLocation(zone);
     final now = tz.TZDateTime.now(location);
     final today = DateTime.utc(now.year, now.month, now.day);
-    final items = <_Dose>[];
+    final items = <({Map<String, dynamic> row, tz.TZDateTime at})>[];
     for (final r in reminders) {
       final hour = r['hour'], minute = r['minute'];
       if (r['enabled'] != true ||
@@ -146,48 +153,57 @@ class ReminderService {
         continue;
       final start = DateTime.tryParse(r['start_date'] as String? ?? '');
       final end = DateTime.tryParse(r['end_date'] as String? ?? '');
-      tz.TZDateTime at(int d) => tz.TZDateTime(
-        location,
-        now.year,
-        now.month,
-        now.day + d,
-        hour,
-        minute,
-      );
-      if (end == null && (start == null || !today.isBefore(start))) {
-        items.add((
-          row: r,
-          time: at(0).isAfter(now) ? at(0) : at(1),
-          recurring: true,
-        ));
-        continue;
-      }
-      // Dated courses use separate occurrences and never turn into endless repeats.
+      // Every dose is its own dated alarm, so doses at the same minute can share
+      // one alarm. The app refreshes this window each day it is opened.
       for (var d = 0; d < 120; d++) {
-        final slot = at(d);
+        final slot = tz.TZDateTime(
+          location,
+          now.year,
+          now.month,
+          now.day + d,
+          hour,
+          minute,
+        );
         final day = DateTime.utc(slot.year, slot.month, slot.day);
         if (end != null && day.isAfter(end)) break;
-        if ((start == null || !day.isBefore(start)) && slot.isAfter(now)) {
-          items.add((row: r, time: slot, recurring: false));
+        if ((start == null || !day.isBefore(start)) &&
+            !day.isBefore(today) &&
+            slot.isAfter(now)) {
+          items.add((row: r, at: slot));
         }
       }
     }
-    String dayKey(tz.TZDateTime t) => '${t.year}-${t.month}-${t.day}';
-    final deduped = uniqueReminderSlots<_Dose>(
+    final groups = groupDoses<tz.TZDateTime>(
       items,
-      clockKey: (d) =>
-          '${d.row['medicine_id']}:${d.time.hour}:${d.time.minute}',
-      calendarDay: (d) => dayKey(d.time),
-      isRecurring: (d) => d.recurring,
-    )..sort((a, b) => a.time.compareTo(b.time));
+      timeKey: (t) => '${t.year}-${t.month}-${t.day} ${t.hour}:${t.minute}',
+    );
     final cap = defaultTargetPlatform == TargetPlatform.iOS ? 60 : 400;
-    final desired = <int, _Dose>{};
-    for (final d in deduped.take(cap)) {
-      final label = medicineLabels[d.row['medicine_id']] ?? '';
-      final occurrence = d.recurring ? 'daily' : dayKey(d.time);
+    final desired =
+        <
+          int,
+          ({DoseGroup<tz.TZDateTime> group, DoseText text, String payload})
+        >{};
+    for (final g in groups.take(cap)) {
+      final text =
+          describe?.call(g.rows, g.at.hour, g.at.minute) ??
+          (
+            title: 'Medication reminder',
+            body: g.rows
+                .map((r) => medicineLabels[r['medicine_id']] ?? '')
+                .where((x) => x.isNotEmpty)
+                .join(', '),
+            popup: const <String, Object>{},
+          );
+      final payload = dosePayload(
+        ids: g.ids,
+        day: DateTime.utc(g.at.year, g.at.month, g.at.day),
+        hour: g.at.hour,
+        minute: g.at.minute,
+        text: text.popup,
+      );
       final key =
-          'medai-dose-v3:${d.row['id']}:$zone:${d.time.hour}:${d.time.minute}:$occurrence:$exactAlarmActive:$label';
-      desired[notificationId(key)] = d;
+          'medai-dose-v4:${g.at.toIso8601String()}:$zone:$exactAlarmActive:$payload';
+      desired[notificationId(key)] = (group: g, text: text, payload: payload);
     }
 
     final timer = Stopwatch()..start();
@@ -199,16 +215,19 @@ class ReminderService {
       }
     }
 
-    String payload(_Dose d) => d.row['id'] as String;
     final pending = await plugin.pendingNotificationRequests().timeout(
       _bridgeTimeout,
     );
     final current = <int>{};
     for (final old in pending) {
       // Do not cancel refill alerts or notifications from other features.
-      if (old.title != 'Medication reminder' || old.payload == null) continue;
+      final ours =
+          old.payload != null &&
+          (old.payload!.startsWith(dosePayloadPrefix) ||
+              old.title == 'Medication reminder');
+      if (!ours) continue;
       final replacement = desired[old.id];
-      if (replacement != null && old.payload == payload(replacement)) {
+      if (replacement != null && old.payload == replacement.payload) {
         current.add(old.id);
       } else {
         checkBudget();
@@ -220,14 +239,29 @@ class ReminderService {
     )) {
       checkBudget();
       final d = entry.value;
-      await _scheduleDose(
-        entry.key,
-        d.row,
-        d.time,
-        exactAlarmActive,
-        medicineLabels,
-        daily: d.recurring,
-      ).timeout(_bridgeTimeout);
+      await plugin
+          .zonedSchedule(
+            entry.key,
+            d.text.title,
+            d.text.body,
+            d.group.at,
+            _alarmDetails(),
+            androidScheduleMode: exactAlarmActive
+                ? AndroidScheduleMode.exactAllowWhileIdle
+                : AndroidScheduleMode.inexactAllowWhileIdle,
+            uiLocalNotificationDateInterpretation:
+                UILocalNotificationDateInterpretation.absoluteTime,
+            payload: d.payload,
+          )
+          .timeout(_bridgeTimeout);
+    }
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      final upcoming = desired.entries.toList()
+        ..sort((a, b) => a.value.group.at.compareTo(b.value.group.at));
+      await DoseAlarmBridge.scheduleScreens([
+        for (final e in upcoming.take(48))
+          (at: e.value.group.at, payload: e.value.payload, id: e.key),
+      ]).timeout(_bridgeTimeout, onTimeout: () => false);
     }
     return true;
   }
@@ -236,36 +270,17 @@ class ReminderService {
     return dayNow(zone);
   }
 
+  /// Minutes since midnight in [zone], for "which alarm is next".
+  int minuteNow(String zone) {
+    ensureZones();
+    final now = tz.TZDateTime.now(tz.getLocation(zone));
+    return now.hour * 60 + now.minute;
+  }
+
   DateTime dayNow(String zone) {
     ensureZones();
     final now = tz.TZDateTime.now(tz.getLocation(zone));
     return DateTime.utc(now.year, now.month, now.day);
-  }
-
-  Future<void> _scheduleDose(
-    int id,
-    Map<String, dynamic> r,
-    tz.TZDateTime time,
-    bool exact,
-    Map<String, String> labels, {
-    required bool daily,
-  }) async {
-    await plugin.zonedSchedule(
-      id,
-      'Medication reminder',
-      labels[r['medicine_id']] == null
-          ? 'Open Med.ai to review your prescribed schedule.'
-          : "${labels[r['medicine_id']]} · Check your prescribed dose in Med.ai.",
-      time,
-      _alarmDetails(),
-      androidScheduleMode: exact
-          ? AndroidScheduleMode.exactAllowWhileIdle
-          : AndroidScheduleMode.inexactAllowWhileIdle,
-      uiLocalNotificationDateInterpretation:
-          UILocalNotificationDateInterpretation.absoluteTime,
-      matchDateTimeComponents: daily ? DateTimeComponents.time : null,
-      payload: r['id'] as String,
-    );
   }
 
   NotificationDetails _alarmDetails({bool test = false}) => NotificationDetails(
@@ -275,7 +290,9 @@ class ReminderService {
       channelDescription: 'Audible alarms for scheduled medicine reminders',
       category: AndroidNotificationCategory.alarm,
       audioAttributesUsage: AudioAttributesUsage.alarm,
-      sound: const UriAndroidNotificationSound('content://settings/system/alarm_alert'),
+      sound: const UriAndroidNotificationSound(
+        'content://settings/system/alarm_alert',
+      ),
       playSound: true,
       importance: Importance.high,
       priority: Priority.high,
@@ -284,6 +301,8 @@ class ReminderService {
       // Notification.FLAG_INSISTENT: repeat the tone, not the notification.
       additionalFlags: test ? null : Int32List.fromList([4]),
       timeoutAfter: test ? 10000 : null,
+      // Opens the round Stop / Taken screen, also over the lock screen.
+      fullScreenIntent: !test,
     ),
     iOS: const DarwinNotificationDetails(presentSound: true),
   );
@@ -291,15 +310,25 @@ class ReminderService {
   Future<bool> testAlarm() async {
     await init();
     final android = _android;
-    if (await android?.areNotificationsEnabled().timeout(_bridgeTimeout) == false) {
-      if (await android?.requestNotificationsPermission().timeout(const Duration(seconds: 25)) != true) {
+    if (await android?.areNotificationsEnabled().timeout(_bridgeTimeout) ==
+        false) {
+      if (await android?.requestNotificationsPermission().timeout(
+            const Duration(seconds: 25),
+          ) !=
+          true) {
         return false;
       }
     }
     final id = notificationId('medai-alarm-audio-test');
     await plugin.cancel(id).timeout(_bridgeTimeout);
-    await plugin.show(id, 'Test medicine alarm', 'Dismiss this test alert when finished.',
-        _alarmDetails(test: true)).timeout(_bridgeTimeout);
+    await plugin
+        .show(
+          id,
+          'Test medicine alarm',
+          'Dismiss this test alert when finished.',
+          _alarmDetails(test: true),
+        )
+        .timeout(_bridgeTimeout);
     return true;
   }
 
@@ -345,10 +374,13 @@ class ReminderService {
   Future<void> cancelReminder(String id) async {
     await init();
     await plugin.cancel(notificationId(id)).timeout(_bridgeTimeout);
+    // A grouped alarm that includes this reminder is cancelled too; callers
+    // reschedule afterwards so the other medicines in it ring again.
     for (final entry in await plugin.pendingNotificationRequests().timeout(
       _bridgeTimeout,
     )) {
-      if (entry.payload == id)
+      final group = readDosePayload(entry.payload);
+      if (entry.payload == id || (group?['ids'] as List?)?.contains(id) == true)
         await plugin.cancel(entry.id).timeout(_bridgeTimeout);
     }
   }

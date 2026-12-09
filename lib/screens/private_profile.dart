@@ -116,8 +116,9 @@ class _PrivateProfileState extends State<PrivateProfile> {
         })
         .timeout(const Duration(seconds: 15));
     if (mounted && id == owner) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(tr('Profile details saved.'))));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(tr('Profile details saved.'))));
     }
   }
 
@@ -240,138 +241,227 @@ class _PrivateProfileState extends State<PrivateProfile> {
       );
   }
 
+  static const _icons = {
+    'birth_date': Icons.cake_outlined,
+    'address': Icons.home_outlined,
+    'emergency_contact_name': Icons.person_outline,
+    'emergency_contact_phone': Icons.call_outlined,
+    'medical_notes': Icons.notes_outlined,
+  };
+
+  Widget _section(String title, IconData icon) => Padding(
+    padding: const EdgeInsets.only(top: 6, bottom: 12),
+    child: Row(
+      children: [
+        Bubble(icon),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(
+            tr(title),
+            style: const TextStyle(
+              fontSize: 21,
+              fontWeight: FontWeight.w700,
+              color: navy,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _file(Map<String, dynamic> file) => Tile(
+    padding: 14,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Bubble(
+              (file['media_type'] as String? ?? '').startsWith('image/')
+                  ? Icons.image_outlined
+                  : Icons.picture_as_pdf_outlined,
+              color: purple,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    file['name'] as String,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
+                      color: navy,
+                    ),
+                  ),
+                  Text(
+                    tr(_categoryLabel(file['category'] as String? ?? '')),
+                    style: const TextStyle(fontSize: 15, color: ink2),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        gap(10),
+        Row(
+          children: [
+            Expanded(
+              child: SoftButton(
+                'Open',
+                icon: Icons.visibility_outlined,
+                onTap: busy ? null : () => run((a, id) => view(a, id, file)),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Semantics(
+                label: tr('Remove attachment'),
+                excludeSemantics: true,
+                button: true,
+                child: SoftButton(
+                  'Remove',
+                  icon: Icons.delete_outline,
+                  onTap: busy
+                      ? null
+                      : () => run((a, id) => remove(a, id, file)),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
+
+  static const _categories = [
+    ('medical', 'Medical'),
+    ('identity', 'Identity'),
+    ('insurance', 'Insurance'),
+    ('other', 'Other'),
+  ];
+
+  static String _categoryLabel(String key) =>
+      _categories.firstWhere((c) => c.$1 == key, orElse: () => (key, key)).$2;
+
   @override
   Widget build(BuildContext context) {
     return AppFrame(
       back: true,
       title: tr('Personal details and documents'),
-      subtitle: tr('Private to your Med.ai account.'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (busy) const LinearProgressIndicator(),
-          if (error != null)
-            Text(
-              tr(error!),
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
-            ),
-          if (!ready && !busy)
-            TextButton(
-              onPressed: () => run(load),
-              child: Text(tr('Load profile')),
-            ),
-          if (ready) ...[
-            Tile(
-              child: Form(
-                key: form,
-                child: Column(
-                  children: [
-                    for (final field in fields.entries) ...[
-                      TextFormField(
-                        controller: inputs[field.key],
-                        enabled: !busy,
-                        maxLength: field.key == 'medical_notes'
-                            ? 1000
-                            : field.key == 'address'
-                            ? 240
-                            : field.key == 'emergency_contact_phone'
-                            ? 24
-                            : field.key == 'birth_date'
-                            ? 10
-                            : 120,
-                        maxLines: field.key == 'medical_notes' ? 3 : 1,
-                        keyboardType: field.key == 'emergency_contact_phone'
-                            ? TextInputType.phone
-                            : TextInputType.text,
-                        decoration: InputDecoration(labelText: tr(field.value)),
-                      ),
-                      gap(8),
-                    ],
-                    DropdownButtonFormField<String>(
-                      initialValue: blood,
-                      decoration: InputDecoration(
-                        labelText: tr('Blood group (if known)'),
-                      ),
-                      items: [
-                        for (final b in [
-                          '',
-                          'A+',
-                          'A-',
-                          'B+',
-                          'B-',
-                          'AB+',
-                          'AB-',
-                          'O+',
-                          'O-',
-                        ])
-                          DropdownMenuItem(
-                            value: b,
-                            child: Text(tr(b.isEmpty ? 'Not recorded' : b)),
-                          ),
-                      ],
-                      onChanged: busy
-                          ? null
-                          : (value) => setState(() => blood = value ?? ''),
-                    ),
-                  ],
+          Row(
+            children: [
+              const Icon(Icons.lock_outline, color: ok, size: 22),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  tr('Private to your Med.ai account.'),
+                  style: const TextStyle(fontSize: 16, color: ink2),
                 ),
               ),
+            ],
+          ),
+          gap(14),
+          if (busy) ...[const LinearProgressIndicator(minHeight: 5), gap(12)],
+          if (error != null) note(tr(error!), color: danger),
+          if (!ready && !busy)
+            ActionButton(
+              'Load profile',
+              icon: Icons.refresh,
+              onTap: () => run(load),
             ),
-            gap(10),
+          if (ready) ...[
+            _section('My details', Icons.badge_outlined),
+            Form(
+              key: form,
+              child: Column(
+                children: [
+                  for (final field in fields.entries) ...[
+                    TextFormField(
+                      controller: inputs[field.key],
+                      enabled: !busy,
+                      style: const TextStyle(fontSize: 18),
+                      maxLength: field.key == 'medical_notes'
+                          ? 1000
+                          : field.key == 'address'
+                          ? 240
+                          : field.key == 'emergency_contact_phone'
+                          ? 24
+                          : field.key == 'birth_date'
+                          ? 10
+                          : 120,
+                      maxLines: field.key == 'medical_notes' ? 3 : 1,
+                      keyboardType: field.key == 'emergency_contact_phone'
+                          ? TextInputType.phone
+                          : field.key == 'birth_date'
+                          ? TextInputType.datetime
+                          : TextInputType.text,
+                      decoration: InputDecoration(
+                        counterText: '',
+                        labelText: tr(field.value),
+                        prefixIcon: Icon(_icons[field.key], color: blue),
+                      ),
+                    ),
+                    gap(6),
+                  ],
+                ],
+              ),
+            ),
+            BigChoices<String>(
+              label: 'Blood group (if known)',
+              columns: 3,
+              value: blood,
+              options: [
+                for (final b in [
+                  'A+',
+                  'A-',
+                  'B+',
+                  'B-',
+                  'AB+',
+                  'AB-',
+                  'O+',
+                  'O-',
+                ])
+                  (b, b),
+                ('', 'Not recorded'),
+              ],
+              onChanged: busy ? null : (value) => setState(() => blood = value),
+            ),
             ActionButton(
               tr('Save Details'),
+              icon: Icons.check,
               onTap: busy ? null : () => run(save),
             ),
-            gap(20),
-            Text(
-              tr('Private documents'),
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
+            gap(26),
+            _section('Private documents', Icons.folder_outlined),
             Text(
               tr(
                 'PDF, JPEG or PNG, up to 8 MB each. These files are not added to AI Chat.',
               ),
+              style: const TextStyle(fontSize: 16, color: ink2, height: 1.4),
             ),
-            gap(8),
-            DropdownButtonFormField<String>(
-              initialValue: category,
-              decoration: InputDecoration(labelText: tr('Document category')),
-              items: [
-                DropdownMenuItem(value: 'medical', child: Text(tr('Medical'))),
-                DropdownMenuItem(
-                  value: 'identity',
-                  child: Text(tr('Identity')),
-                ),
-                DropdownMenuItem(
-                  value: 'insurance',
-                  child: Text(tr('Insurance')),
-                ),
-                DropdownMenuItem(value: 'other', child: Text(tr('Other'))),
-              ],
+            gap(14),
+            BigChoices<String>(
+              label: 'Document category',
+              value: category,
+              options: _categories,
               onChanged: busy
                   ? null
-                  : (value) => setState(() => category = value ?? 'medical'),
+                  : (value) => setState(() => category = value),
             ),
-            gap(10),
             ActionButton(
               tr('Upload Document'),
               icon: Icons.upload_file,
               onTap: busy ? null : () => run(pick),
             ),
-            for (final file in files)
-              ListTile(
-                leading: const Icon(Icons.description_outlined),
-                title: Text(tr(file['name'] as String)),
-                subtitle: Text(tr(file['category'] as String)),
-                onTap: busy ? null : () => run((a, id) => view(a, id, file)),
-                trailing: IconButton(
-                  tooltip: tr('Remove attachment'),
-                  icon: const Icon(Icons.delete_outline),
-                  onPressed: busy
-                      ? null
-                      : () => run((a, id) => remove(a, id, file)),
-                ),
-              ),
+            gap(14),
+            for (final file in files) _file(file),
           ],
         ],
       ),

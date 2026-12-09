@@ -33,11 +33,13 @@ class _PriceLookupLiveState extends State<PriceLookupLive> {
   }
 
   Future<void> discover() async {
-    final med = Scope.of(context).medicines
-        .firstWhere((m) => m.id == widget.medicineId);
+    final med = Scope.of(
+      context,
+    ).medicines.firstWhere((m) => m.id == widget.medicineId);
     if (med.strength.trim().isEmpty || med.form.trim().isEmpty) {
       setState(
-        () => error = 'Review the prescribed strength (including mg/mcg or other unit) and dosage form first.',
+        () => error =
+            'Review the prescribed strength (including mg/mcg or other unit) and dosage form first.',
       );
       return;
     }
@@ -236,8 +238,9 @@ class _PriceLookupLiveState extends State<PriceLookupLive> {
       confirmed = false;
     });
     try {
-      final q = await Scope.of(context).api
-          .request('POST', '/market/quote', {'product_url': url.text.trim()});
+      final q = await Scope.of(
+        context,
+      ).api.request('POST', '/market/quote', {'product_url': url.text.trim()});
       if (mounted) setState(() => quote = Map<String, dynamic>.from(q));
     } catch (e) {
       if (mounted) setState(() => error = '$e');
@@ -279,7 +282,8 @@ class _SupplierPickerState extends State<SupplierPicker> {
           onWebResourceError: (e) {
             if (e.isForMainFrame == true && mounted)
               setState(
-                () => error = 'Supplier page could not load. Retry or paste its product link.',
+                () => error =
+                    'Supplier page could not load. Retry or paste its product link.',
               );
           },
           onNavigationRequest: (r) {

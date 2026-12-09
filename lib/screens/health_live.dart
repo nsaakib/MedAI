@@ -12,6 +12,38 @@ class HealthLive extends StatefulWidget {
   State<HealthLive> createState() => _HealthLiveState();
 }
 
+/// When a reading was taken, in the phone's local time: "08/12/2026 · 9:05 PM".
+String readingTime(Object? iso) {
+  final when = DateTime.tryParse('${iso ?? ''}')?.toLocal();
+  if (when == null) return '${iso ?? ''}';
+  String two(int n) => n.toString().padLeft(2, '0');
+  final h = when.hour, hour = h % 12 == 0 ? 12 : h % 12;
+  final clock = '$hour:${two(when.minute)}';
+  final date = '${two(when.day)}/${two(when.month)}/${when.year}';
+  if (!bangla) return '$date · $clock ${h < 12 ? 'AM' : 'PM'}';
+  // Bangla speakers name the part of the day instead of AM/PM.
+  final part = h < 4
+      ? 'রাত'
+      : h < 6
+      ? 'ভোর'
+      : h < 12
+      ? 'সকাল'
+      : h < 15
+      ? 'দুপুর'
+      : h < 18
+      ? 'বিকাল'
+      : h < 20
+      ? 'সন্ধ্যা'
+      : 'রাত';
+  return digits('$date · $part $clock');
+}
+
+String _value(Object? v) {
+  final n = v is num ? v : num.tryParse('$v');
+  if (n == null) return '$v';
+  return digits(n == n.roundToDouble() ? n.toInt() : n);
+}
+
 class _HealthLiveState extends State<HealthLive> {
   String kind = 'heart_rate';
   static const labels = {
@@ -28,6 +60,13 @@ class _HealthLiveState extends State<HealthLive> {
     'glucose': 'mg/dL',
     'weight': 'kg',
   };
+  static const icons = {
+    'heart_rate': Icons.favorite_border,
+    'systolic_bp': Icons.speed,
+    'diastolic_bp': Icons.speed,
+    'glucose': Icons.water_drop_outlined,
+    'weight': Icons.monitor_weight_outlined,
+  };
   @override
   Widget build(BuildContext c) {
     final s = Scope.of(c);
@@ -35,57 +74,90 @@ class _HealthLiveState extends State<HealthLive> {
       ..sort(
         (a, b) => (a['measured_at'] as String).compareTo(b['measured_at']),
       );
+    final last = readings.isEmpty ? null : readings.last;
     return AppFrame(
       back: true,
       title: tr('My Health Overview'),
-      subtitle: tr('Measurements you enter from your own devices.'),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const SyncStatus(),
-          DropdownButtonFormField<String>(
-            initialValue: kind,
-            items: [
-              for (final e in labels.entries)
-                DropdownMenuItem(value: e.key, child: Text(tr(e.value))),
-            ],
-            onChanged: (v) => setState(() => kind = v!),
-            decoration: InputDecoration(labelText: tr('Measurement type')),
+          BigChoices<String>(
+            label: 'Measurement type',
+            value: kind,
+            options: [for (final e in labels.entries) (e.key, e.value)],
+            onChanged: (v) => setState(() => kind = v),
           ),
-          gap(18),
-          Tile(
+          Container(
+            margin: const EdgeInsets.only(bottom: 14),
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              color: const Color(0xFFEEF4FF),
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(color: const Color(0xFFCFDBFF), width: 1.5),
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  tr(labels[kind]!),
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                  ),
+                Row(
+                  children: [
+                    Bubble(icons[kind]!, size: 50),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        tr(labels[kind]!),
+                        style: const TextStyle(
+                          fontSize: 19,
+                          fontWeight: FontWeight.w700,
+                          color: navy,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-                gap(13),
+                gap(14),
+                if (last == null)
+                  Text(
+                    tr('No readings yet'),
+                    style: const TextStyle(
+                      fontSize: 24,
+                      fontWeight: FontWeight.w800,
+                      color: navy,
+                    ),
+                  )
+                else
+                  Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(text: _value(last['value'])),
+                        TextSpan(
+                          text: '  ${tr(last['unit'] as String)}',
+                          style: const TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w700,
+                            color: ink2,
+                          ),
+                        ),
+                      ],
+                    ),
+                    style: const TextStyle(
+                      fontSize: 40,
+                      fontWeight: FontWeight.w800,
+                      color: navy,
+                    ),
+                  ),
+                gap(6),
                 Text(
-                  tr(
-                    readings.isEmpty
-                        ? 'No readings yet'
-                        : '${readings.last['value']} ${readings.last['unit']}',
-                  ),
-                  style: const TextStyle(
-                    fontSize: 29,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                gap(10),
-                small(
-                  tr(
-                    readings.isEmpty
-                        ? 'Add your first measurement below.'
-                        : 'Last recorded ${readings.last['measured_at']}',
-                  ),
+                  last == null
+                      ? tr('Add your first measurement below.')
+                      : tr('Last recorded {value}').replaceAll(
+                          '{value}',
+                          readingTime(last['measured_at']),
+                        ),
+                  style: const TextStyle(fontSize: 16, color: ink2),
                 ),
                 if (readings.length >= 2) ...[
-                  gap(20),
+                  gap(16),
                   SizedBox(
                     height: 160,
                     child: CustomPaint(
@@ -98,9 +170,7 @@ class _HealthLiveState extends State<HealthLive> {
                     ),
                   ),
                   small(
-                    tr(
-                      'Trend shows only your entered measurements, spaced by entry order.',
-                    ),
+                    'Trend shows only your entered measurements, spaced by entry order.',
                   ),
                 ],
               ],
@@ -112,30 +182,37 @@ class _HealthLiveState extends State<HealthLive> {
             onTap: () => add(c),
           ),
           gap(14),
-          Heading(tr('Recorded Measurements')),
+          if (readings.isNotEmpty) Heading(tr('Recorded Measurements')),
           for (final v in readings.reversed.take(30))
             Tile(
+              padding: 14,
               child: Row(
                 children: [
-                  const Bubble(Icons.monitor_heart_outlined),
+                  Bubble(icons[kind]!),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          tr('${v['value']} ${v['unit']}'),
-                          style: const TextStyle(fontWeight: FontWeight.w700),
+                          '${_value(v['value'])} ${tr(v['unit'] as String)}',
+                          style: const TextStyle(
+                            fontSize: 19,
+                            fontWeight: FontWeight.w700,
+                            color: navy,
+                          ),
                         ),
-                        small(tr(v['measured_at'])),
+                        Text(
+                          readingTime(v['measured_at']),
+                          style: const TextStyle(fontSize: 15, color: ink2),
+                        ),
                       ],
                     ),
                   ),
-                  Pill(tr('Manual')),
                 ],
               ),
             ),
-          gap(14),
+          gap(6),
           rowTile(
             Icons.people_outline,
             tr('Ask Your Care Team'),
@@ -143,9 +220,7 @@ class _HealthLiveState extends State<HealthLive> {
             () => go(c, 'handoff'),
           ),
           small(
-            tr(
-              'These records do not provide automated diagnosis or emergency monitoring.',
-            ),
+            'These records do not provide automated diagnosis or emergency monitoring.',
           ),
         ],
       ),
@@ -163,6 +238,8 @@ class _HealthLiveState extends State<HealthLive> {
         content: Form(
           key: form,
           child: TextFormField(
+            autofocus: true,
+            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             decoration: InputDecoration(
               labelText: tr('Value (${units[kind]})'),
@@ -178,32 +255,43 @@ class _HealthLiveState extends State<HealthLive> {
             },
           ),
         ),
+        actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(d),
-            child: Text(tr('Cancel')),
-          ),
-          TextButton(
-            onPressed: () async {
-              if (!form.currentState!.validate()) return;
-              form.currentState!.save();
-              s.vitals.add({
-                'id': identifier(),
-                'kind': kind,
-                'value': double.parse(value),
-                'unit': units[kind],
-                'measured_at': DateTime.now().toUtc().toIso8601String(),
-                'source': 'manual',
-              });
-              try {
-                await s.commit();
-                if (d.mounted) Navigator.pop(d);
-              } catch (e) {
-                if (d.mounted)
-                  message(d, tr('Could not save'), tr(e.toString()));
-              }
-            },
-            child: Text(tr('Save')),
+          Row(
+            children: [
+              Expanded(
+                child: SoftButton('Cancel', onTap: () => Navigator.pop(d)),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: ActionButton(
+                    'Save',
+                    icon: null,
+                    onTap: () async {
+                      if (!form.currentState!.validate()) return;
+                      form.currentState!.save();
+                      s.vitals.add({
+                        'id': identifier(),
+                        'kind': kind,
+                        'value': double.parse(value),
+                        'unit': units[kind],
+                        'measured_at': DateTime.now().toUtc().toIso8601String(),
+                        'source': 'manual',
+                      });
+                      try {
+                        await s.commit();
+                        if (d.mounted) Navigator.pop(d);
+                      } catch (e) {
+                        if (d.mounted)
+                          message(d, tr('Could not save'), tr(e.toString()));
+                      }
+                    },
+                  ),
+                ),
+              ),
+            ],
           ),
         ],
       ),

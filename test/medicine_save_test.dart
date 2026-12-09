@@ -70,14 +70,29 @@ void main() {
   }
 
   Future<void> edit(WidgetTester tester, String label, String value) async {
-    final field = find.widgetWithText(TextFormField, label);
+    // The detailed prescription fields sit under "More details" in the
+    // easier form; the quantity label says "calculated" when it is filled in.
+    var field = find.widgetWithText(TextFormField, label);
+    if (field.evaluate().isEmpty &&
+        find.text('More details from the prescription').evaluate().isNotEmpty) {
+      final more = find.text('More details from the prescription');
+      await tester.ensureVisible(more);
+      await tester.tap(more);
+      await tester.pumpAndSettle();
+    }
+    if (label == 'Quantity for this prescription or refill' &&
+        field.evaluate().isEmpty) {
+      field = find.widgetWithText(TextFormField, 'Total quantity (calculated)');
+    }
     await tester.ensureVisible(field);
     await tester.enterText(field, value);
     await tester.pump();
   }
 
   Future<void> save(WidgetTester tester) async {
-    final button = find.text('Save Medication');
+    // Once checked against the prescription, Save also turns the alarm on.
+    var button = find.text('Save Medication');
+    if (button.evaluate().isEmpty) button = find.text('Save and turn on alarm');
     await tester.ensureVisible(button);
     await tester.tap(button);
     await tester.pumpAndSettle();
@@ -103,6 +118,31 @@ void main() {
       final stored = (state.memory.saved!['state']['medicines'] as List).single;
       expect(stored['name'], 'Corrected medicine');
       expect(find.byType(MedicineLive), findsNothing);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      state.dispose();
+    },
+  );
+  testWidgets(
+    'the calculated quantity saves while More details stays closed',
+    (tester) async {
+      final state = SaveState(SaveVault());
+      await open(tester, state);
+      await tester.tap(find.text('Noon'));
+      await tester.pump();
+      final more = find.byTooltip('More').last;
+      for (var i = 0; i < 5; i++) {
+        await tester.ensureVisible(more);
+        await tester.tap(more);
+        await tester.pump();
+      }
+      expect(
+        find.widgetWithText(TextFormField, 'Total quantity (calculated)'),
+        findsNothing,
+      );
+      await save(tester);
+      expect(find.textContaining('FormatException'), findsNothing);
+      expect(state.medicines.single.quantity, 5);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
       state.dispose();

@@ -27,10 +27,7 @@ void main() {
       s.name = 'Patient';
       await tester.pumpWidget(MedAiApp(state: s));
       await tester.pumpAndSettle();
-      expect(
-        find.textContaining('0 medicines · 0 reminder times'),
-        findsOneWidget,
-      );
+      expect(find.textContaining('No medicine times yet'), findsOneWidget);
       expect(find.textContaining('Metformin'), findsNothing);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());

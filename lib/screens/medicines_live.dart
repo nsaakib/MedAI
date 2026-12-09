@@ -13,6 +13,8 @@ import 'schedule_home.dart';
 import 'medicine_setup.dart';
 import 'inventory_live.dart';
 import 'brand_choices.dart';
+import 'easy_dose.dart';
+import '../services/dose_groups.dart';
 import '../services/medicine_schedule.dart';
 import '../services/dose_tracking.dart';
 
@@ -46,15 +48,38 @@ class _MedicineListLiveState extends State<MedicineListLive> {
     final section = widget.section;
     final selected = section == null
         ? s.medicines
-        : medicinesInSection(s, section!);
+        : medicinesInSection(s, section);
     return AppFrame(
       back: true,
-      title: tr(widget.sectionTitle ?? 'Your Medicines'),
+      title: tr(widget.sectionTitle ?? 'My medicines'),
       subtitle: tr('Your reviewed prescription and purchase status.'),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SyncStatus(),
+          if (s.syncing ||
+              s.conflict ||
+              s.error != null ||
+              s.pendingEvent != null)
+            const SyncStatus(),
+          Row(
+            children: [
+              for (final (i, (label, icon, route)) in const [
+                ('New medicine', Icons.add_rounded, 'medicine'),
+                ('Prescription', Icons.photo_camera_outlined, 'add'),
+                (
+                  'Prices & budget',
+                  Icons.account_balance_wallet_outlined,
+                  'prices',
+                ),
+              ].indexed) ...[
+                if (i > 0) const SizedBox(width: 10),
+                Expanded(
+                  child: _QuickTile(i, tr(label), icon, () => go(c, route)),
+                ),
+              ],
+            ],
+          ),
+          gap(14),
           if (selected.isEmpty)
             note(
               tr(
@@ -64,85 +89,257 @@ class _MedicineListLiveState extends State<MedicineListLive> {
               ),
               color: blue,
             ),
-          for (final m in selected) ...[
-            Tile(
-              outlined: false,
+          for (final m in selected)
+            MedicineCard(key: ValueKey(m.id), medicine: m, section: section),
+        ],
+      ),
+    );
+  }
+}
+
+class _QuickTile extends StatelessWidget {
+  const _QuickTile(this.index, this.label, this.icon, this.onTap);
+  final int index;
+  final String label;
+  final IconData icon;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    const fills = [null, Color(0xFFE5EFFF), Color(0xFFD9F7EB)];
+    const edges = [null, Color(0xFFBFD8FF), Color(0xFFAEEADD)];
+    const inks = [Colors.white, blue, ok];
+    return Material(
+      color: Colors.transparent,
+      child: Ink(
+        decoration: BoxDecoration(
+          gradient: index == 0 ? violetGradient : null,
+          color: fills[index],
+          borderRadius: BorderRadius.circular(20),
+          border: edges[index] == null
+              ? null
+              : Border.all(color: edges[index]!, width: 1.5),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(20),
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 96),
+            child: Padding(
+              padding: const EdgeInsets.all(8),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Row(
-                    children: [
-                      const Bubble(Icons.medication_outlined, size: 35),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              tr('${m.name} ${m.strength}'),
-                              style: const TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w700,
+                  Icon(icon, size: 30, color: inks[index]),
+                  gap(4),
+                  Text(
+                    label,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: index == 0 ? Colors.white : navy,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One medicine: its pattern (1+0+1), when to take it, how many are left and
+/// a Buy button when it is running low. The rest sits under "More".
+class MedicineCard extends StatelessWidget {
+  const MedicineCard({super.key, required this.medicine, this.section});
+  final Medicine medicine;
+  final int? section;
+
+  @override
+  Widget build(BuildContext c) {
+    final s = Scope.of(c);
+    final m = medicine;
+    final perDay = dailyUnits(m.frequency, m.confirmedDoseUnits);
+    final left = m.stockUnits ?? m.remainingCourse;
+    final whole = m.quantity > 0 ? m.quantity : left;
+    final days = perDay == null || perDay == 0 ? null : left ~/ perDay;
+    final low = m.neededToBuy > 0 && (days == null || days <= 5);
+    final when = [
+      switch (doseMealDirection(m.meal)) {
+        -1 => tr('Before meals'),
+        1 => tr('After meals'),
+        _ => m.meal,
+      },
+      if (m.duration.isNotEmpty) digits(tr(m.duration)),
+    ].where((x) => x.trim().isNotEmpty).join(' · ');
+    final card = Ink(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: border, width: 1.5),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x0F2060FF),
+            blurRadius: 14,
+            offset: Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Text(
+                    [m.name, m.strength].where((x) => x.isNotEmpty).join(' '),
+                    style: const TextStyle(
+                      fontSize: 21,
+                      fontWeight: FontWeight.w700,
+                      color: navy,
+                    ),
+                  ),
+                ),
+                if (m.frequency.isNotEmpty) ...[
+                  const SizedBox(width: 8),
+                  Text(
+                    digits(m.frequency),
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF145AE0),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            if (when.isNotEmpty)
+              Text(when, style: const TextStyle(fontSize: 16, color: ink2)),
+            if (!m.verified) ...[
+              gap(6),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Pill(tr('Needs review'), color: Colors.orange),
+              ),
+            ],
+            if (whole > 0) ...[
+              gap(8),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: Container(
+                  height: 12,
+                  color: border,
+                  alignment: Alignment.centerLeft,
+                  child: FractionallySizedBox(
+                    widthFactor: (left / whole).clamp(0.0, 1.0),
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: low ? const Color(0xFFD9363E) : null,
+                        gradient: low
+                            ? null
+                            : const LinearGradient(
+                                colors: [blue, Color(0xFF00DCD0)],
                               ),
-                            ),
-                            small(
-                              tr(
-                                [
-                                  m.frequency,
-                                  m.meal,
-                                  m.duration,
-                                ].where((x) => x.isNotEmpty).join(' · '),
-                              ),
-                            ),
-                          ],
-                        ),
                       ),
-                      IconButton(
-                        tooltip: tr('Edit medicine'),
-                        onPressed: () => go(c, 'medicine', arguments: m.id),
-                        icon: const Icon(
-                          Icons.edit_outlined,
-                          color: blue,
-                          size: 19,
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
-                  gap(12),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      Pill(
-                        tr(m.verified ? 'Reviewed by you' : 'Needs review'),
-                        color: m.verified ? mint : Colors.orange,
-                      ),
-                      Pill(tr('${m.quantity} prescribed units')),
-                      Pill(
-                        tr(
-                          m.neededToBuy == 0
-                              ? 'No purchase needed'
-                              : 'Need to buy',
-                        ),
-                        color: m.neededToBuy == 0 ? mint : blue,
-                      ),
-                      if (m.neededToBuy > 0)
-                        Pill(
-                          tr(
-                            m.hasPrice
-                                ? '${money(m.purchaseTotal)} estimate'
-                                : 'Price needed',
-                          ),
-                          color: m.hasPrice ? blue : muted,
-                        ),
-                    ],
+                ),
+              ),
+              gap(6),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      days == null
+                          ? tr(
+                              '{value} left',
+                            ).replaceAll('{value}', digits(left))
+                          : tr('{value} left · {value} more days')
+                                .replaceFirst('{value}', digits(left))
+                                .replaceFirst('{value}', digits(days)),
+                      style: const TextStyle(fontSize: 16, color: navy),
+                    ),
                   ),
-                  TodayDoseStatus(
-                    key: ValueKey(m.id),
-                    medicine: m,
-                    section: section,
+                  if (low)
+                    FilledButton(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: const Color(0xFFFDE7E7),
+                        foregroundColor: const Color(0xFFA3141A),
+                        minimumSize: const Size(0, 40),
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                      ),
+                      onPressed: () => go(c, 'prices'),
+                      child: Text(
+                        tr('Buy'),
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+            gap(10),
+          ],
+        ),
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Semantics(
+        button: true,
+        hint: tr('More options'),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(22),
+            onTap: () => _options(c, s, m),
+            child: card,
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Everything else about one medicine, in a sheet from the bottom.
+  void _options(BuildContext c, AppState s, Medicine m) =>
+      showModalBottomSheet<void>(
+        context: c,
+        isScrollControlled: true,
+        showDragHandle: true,
+        backgroundColor: Colors.white,
+        builder: (sheet) => Scope(
+          state: s,
+          child: SafeArea(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    [m.name, m.strength].where((x) => x.isNotEmpty).join(' '),
+                    style: const TextStyle(
+                      fontSize: 21,
+                      fontWeight: FontWeight.w700,
+                      color: navy,
+                    ),
                   ),
-                  gap(12),
+                  gap(10),
+                  TodayDoseStatus(medicine: m, section: section),
+                  gap(8),
+                  FilledButton.tonalIcon(
+                    style: medicineActionStyle,
+                    onPressed: () {
+                      Navigator.pop(sheet);
+                      go(c, 'medicine', arguments: m.id);
+                    },
+                    icon: const Icon(Icons.edit_outlined),
+                    label: Text(tr('Edit medicine')),
+                  ),
                   FilledButton.tonalIcon(
                     style: medicineActionStyle,
                     onPressed: () => showBrandChoices(c, s, m),
@@ -157,37 +354,13 @@ class _MedicineListLiveState extends State<MedicineListLive> {
                     icon: const Icon(Icons.add_alarm),
                     label: Text(tr('Auto-schedule reminders')),
                   ),
+                  InventoryCard(medicineId: m.id),
                 ],
               ),
             ),
-            InventoryCard(medicineId: m.id),
-          ],
-          ActionButton(
-            tr('Scan Prescription'),
-            icon: Icons.camera_alt_outlined,
-            onTap: () => go(c, 'add'),
           ),
-          gap(12),
-          ActionButton(
-            tr('Add Medicine'),
-            icon: Icons.add,
-            onTap: () => go(c, 'medicine'),
-          ),
-          gap(12),
-          ActionButton(
-            tr('Prices & Budget'),
-            icon: Icons.account_balance_wallet_outlined,
-            onTap: () => go(c, 'prices'),
-          ),
-          gap(12),
-          TextButton(
-            onPressed: () => go(c, 'reminders'),
-            child: Text(tr('Set reminder times →')),
-          ),
-        ],
-      ),
-    );
-  }
+        ),
+      );
 }
 
 class TodayDoseStatus extends StatefulWidget {
@@ -424,6 +597,13 @@ class _MedicineLiveState extends State<MedicineLive> {
       autoRemind = false,
       antibioticGroup = false;
   final quantityInput = TextEditingController();
+  late final fields = [
+    for (var i = 0; i < 10; i++)
+      i == 8 ? quantityInput : TextEditingController(),
+  ];
+  // Owner's decision 2026-12-07: the quantity comes from frequency × duration;
+  // it is typed only when it cannot be worked out, or the user changes it.
+  bool quantityManual = false;
   String doseUnits = '';
   DateTime? courseDate;
   late Medicine medicine;
@@ -463,270 +643,325 @@ class _MedicineLiveState extends State<MedicineLive> {
             : (medicine.unitPrice / 100).toStringAsFixed(2),
       ];
       courseDate = DateTime.tryParse(medicine.courseStart ?? '');
-      quantityInput.text = values[8];
+      for (var i = 0; i < 10; i++) {
+        fields[i].text = values[i];
+      }
       doseUnits = medicine.confirmedDoseUnits?.toString() ?? '';
       antibioticGroup = medicine.antibioticGroup;
       verified = medicine.verified;
       purchased = medicine.purchased;
       manualPrice = medicine.quoteId == null;
       source = medicine.sourceDocumentId ?? s.currentDocumentId;
+      final calculated = autoQuantity();
+      // Typed by the person only when a different number is already there;
+      // an empty box keeps following the times and the course length.
+      final existing = int.tryParse(rxText(quantityInput.text).trim());
+      quantityManual = existing != null && existing != calculated;
+      if (!quantityManual) quantityInput.text = '$calculated';
       loaded = true;
     }
     final start = courseDate ?? DateTime.now();
     final days = courseDays(values[5], start);
     final perDay = dailyUnits(values[3], int.tryParse(rxText(doseUnits)));
-    final canCalculate =
-        verified &&
-        countedForm(values[2]) &&
-        days != null &&
-        perDay != null &&
-        days * perDay <= 100000 &&
-        !isPrn('${values[3]} ${values[7]}');
+    final calculated = autoQuantity();
+    Widget field(int i) => Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: TextFormField(
+        key: fieldKeys[i],
+        controller: fields[i],
+        onChanged: (v) {
+          if (i == 8) {
+            setState(() => quantityManual = true);
+          } else if (const [2, 3, 4, 5, 7].contains(i)) {
+            setState(() {
+              values[i] = v.trim();
+              syncQuantity();
+            });
+          }
+        },
+        style: const TextStyle(fontSize: 17),
+        keyboardType: i >= 8
+            ? const TextInputType.numberWithOptions(decimal: true)
+            : TextInputType.text,
+        decoration: InputDecoration(
+          filled: true,
+          fillColor: soft,
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 18,
+          ),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(20),
+            borderSide: const BorderSide(color: Color(0xFFCFDBFF), width: 1.5),
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(20),
+            borderSide: const BorderSide(color: Color(0xFFCFDBFF), width: 1.5),
+          ),
+          labelText: tr(
+            [
+              'Medicine name',
+              'Strength',
+              'Dosage form',
+              'Frequency as prescribed',
+              'Meal timing',
+              'Duration',
+              'Route',
+              'Special instructions',
+              calculated != null && !quantityManual
+                  ? 'Total quantity (calculated)'
+                  : 'Quantity for this prescription or refill',
+              'Unit price (BDT, optional)',
+            ][i],
+          ),
+        ),
+        onSaved: (v) =>
+            values[i] = i == 8 ? rxText(v ?? '').trim() : (v ?? '').trim(),
+        validator: (v) {
+          if (i == 0 && (v == null || v.trim().isEmpty)) return tr('Required');
+          if (i == 8 &&
+              (int.tryParse(rxText(v ?? '').trim()) == null ||
+                  (int.tryParse(rxText(v ?? '').trim()) ?? 0) < 1 ||
+                  (int.tryParse(rxText(v ?? '').trim()) ?? 0) > 100000))
+            return tr('Enter a quantity from 1 to 100000');
+          if (i == 9 &&
+              (v ?? '').trim().isNotEmpty &&
+              (minorAmount(v ?? '') == null ||
+                  (minorAmount(v ?? '') ?? 0) > 100000000))
+            return tr('Enter a price with up to two decimals');
+          return tr(null);
+        },
+      ),
+    );
+    Widget label(String text) => Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Text(
+        tr(text),
+        style: const TextStyle(
+          fontSize: 18,
+          fontWeight: FontWeight.w700,
+          color: navy,
+        ),
+      ),
+    );
     return AppFrame(
       back: true,
       bottom: false,
-      title: tr('Medication Details'),
-      subtitle: tr('Enter only what your prescription says.'),
+      title: tr(widget.id == null ? 'New medicine' : 'Medication Details'),
       child: Form(
         key: form,
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Tile(
-              outlined: false,
-              child: Column(
-                children: [
-                  const Bubble(Icons.medication_outlined, size: 50),
-                  gap(15),
-                  for (int i = 0; i < values.length; i++)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: TextFormField(
-                        key: fieldKeys[i],
-                        initialValue: i == 8 ? null : values[i],
-                        controller: i == 8 ? quantityInput : null,
-                        onChanged: (v) {
-                          if (const [2, 3, 5, 7].contains(i))
-                            setState(() => values[i] = v.trim());
-                        },
-                        style: const TextStyle(fontSize: 12),
-                        keyboardType: i >= 8
-                            ? const TextInputType.numberWithOptions(
-                                decimal: true,
-                              )
-                            : TextInputType.text,
-                        decoration: InputDecoration(
-                          labelText: tr(
-                            [
-                              'Medicine name',
-                              'Strength',
-                              'Dosage form',
-                              'Frequency as prescribed',
-                              'Meal timing',
-                              'Duration',
-                              'Route',
-                              'Special instructions',
-                              'Quantity for this prescription or refill',
-                              'Unit price (BDT, optional)',
-                            ][i],
-                          ),
-                        ),
-                        onSaved: (v) => values[i] = i == 8
-                            ? rxText(v ?? '').trim()
-                            : (v ?? '').trim(),
-                        validator: (v) {
-                          if (i == 0 && (v == null || v.trim().isEmpty))
-                            return tr('Required');
-                          if (i == 8 &&
-                              (int.tryParse(rxText(v ?? '').trim()) == null ||
-                                  (int.tryParse(rxText(v ?? '').trim()) ?? 0) <
-                                      1 ||
-                                  (int.tryParse(rxText(v ?? '').trim()) ?? 0) >
-                                      100000))
-                            return tr('Enter a quantity from 1 to 100000');
-                          if (i == 9 &&
-                              (v ?? '').trim().isNotEmpty &&
-                              (minorAmount(v ?? '') == null ||
-                                  (minorAmount(v ?? '') ?? 0) > 100000000))
-                            return tr('Enter a price with up to two decimals');
-                          return tr(null);
-                        },
-                      ),
-                    ),
-                  if (medicine.stockUnits == null && widget.id != null)
-                    small(
-                      tr(
-                        'Track the supply after saving from your medicine list.',
-                      ),
-                    ),
-                  if (countedForm(values[2]) &&
-                      slotDoses(values[3]) == null &&
-                      days != null &&
-                      explicitDose(values[3]).$1 == null)
-                    TextFormField(
-                      initialValue: doseUnits,
-                      keyboardType: TextInputType.number,
-                      decoration: InputDecoration(
-                        labelText: tr('Units per dose as written'),
-                        helperText: tr(
-                          'Example: 1 if prescribed one tablet each time',
-                        ),
-                      ),
-                      onChanged: (v) => setState(() => doseUnits = v.trim()),
-                      onSaved: (v) => doseUnits = v?.trim() ?? '',
-                      validator: (v) {
-                        final text = rxText(v ?? '');
-                        final amount = int.tryParse(text);
-                        return tr(
-                          text.isNotEmpty &&
-                                  (amount == null || amount < 1 || amount > 99)
-                              ? 'Enter a whole number from 1 to 99'
-                              : null,
-                        );
-                      },
-                    ),
-                  if (canCalculate)
-                    TextButton.icon(
-                      icon: const Icon(Icons.calculate_outlined),
-                      onPressed: () {
-                        quantityInput.text = '${days! * perDay!}';
-                      },
-                      label: Text(
-                        tr(
-                          'Use ${days! * perDay!} units ($days days × $perDay per day)',
-                        ),
-                      ),
-                    )
-                  else
-                    small(
-                      tr(
-                        days == null
-                            ? 'No fixed course total. Enter the quantity prescribed for this refill.'
-                            : !verified
-                            ? 'Review the prescription to calculate the quantity.'
-                            : 'For calculation, enter a fixed frequency and the prescribed units per dose.',
-                      ),
-                    ),
-                  TextButton.icon(
-                    icon: const Icon(Icons.event_outlined),
-                    label: Text(
-                      tr(
-                        courseDate == null
-                            ? 'Course start: today (tap to change)'
-                            : 'Course start: ${dateKey(courseDate!)}',
-                      ),
-                    ),
-                    onPressed: () async {
-                      final today = DateTime.now();
-                      final selected = await showDatePicker(
-                        context: c,
-                        initialDate: courseDate ?? today,
-                        firstDate:
-                            (courseDate != null && courseDate!.year < 2020)
-                            ? courseDate!
-                            : DateTime(2020),
-                        lastDate: DateTime(today.year + 5),
-                      );
-                      if (selected != null && mounted)
-                        setState(() => courseDate = selected);
-                    },
-                  ),
-                  CheckboxListTile(
-                    contentPadding: EdgeInsets.zero,
-                    value: antibioticGroup,
-                    onChanged: (v) =>
-                        setState(() => antibioticGroup = v ?? false),
-                    title: Text(tr('Show under Antibiotics')),
-                    subtitle: Text(
-                      tr(
-                        'Use only if the medicine label or prescription identifies it as an antibiotic.',
-                      ),
-                    ),
-                  ),
-                  if (medicine.quoteId != null)
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(
-                        tr('Use a manually checked price instead'),
-                        style: TextStyle(fontSize: 12),
-                      ),
-                      subtitle: Text(
-                        tr(
-                          'Replaces the online quote; manual prices do not enable cart assistance.',
-                        ),
-                        style: TextStyle(fontSize: 11),
-                      ),
-                      value: manualPrice,
-                      onChanged: (v) => setState(() => manualPrice = v),
-                    ),
-                  DropdownButtonFormField<String>(
-                    key: ValueKey(source),
-                    initialValue: source,
-                    decoration: InputDecoration(
-                      labelText: tr('Source document (optional)'),
-                    ),
-                    items: [
-                      DropdownMenuItem<String>(
-                        value: null,
-                        child: Text(tr('No linked document')),
-                      ),
-                      if (source != null &&
-                          !s.documents.any((d) => d['id'] == source))
-                        DropdownMenuItem<String>(
-                          value: source,
-                          child: Text(tr('Linked document (not loaded)')),
-                        ),
-                      for (final d in {
-                        for (final d in s.documents)
-                          if (d['id'] is String) d['id']: d,
-                      }.values)
-                        DropdownMenuItem(
-                          value: d['id'] as String,
-                          child: Text(
-                            tr(
-                              '${d['kind']} · ${(d['id'] as String).length > 8 ? (d['id'] as String).substring(0, 8) : d['id']}',
-                            ),
-                          ),
-                        ),
-                    ],
-                    onChanged: busy ? null : (v) => setState(() => source = v),
-                    isExpanded: true,
-                  ),
-                  gap(12),
-                  if (medicine.stockUnits == null)
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(
-                        tr('Already purchased'),
-                        style: TextStyle(fontSize: 13),
-                      ),
-                      subtitle: Text(
-                        tr('Keep reminders; exclude from the shopping budget.'),
-                        style: TextStyle(fontSize: 11),
-                      ),
-                      value: purchased,
-                      onChanged: (v) => setState(() => purchased = v),
-                    ),
-                  CheckboxListTile(
-                    contentPadding: EdgeInsets.zero,
-                    controlAffinity: ListTileControlAffinity.leading,
-                    value: verified,
-                    onChanged: (v) => setState(() => verified = v ?? false),
-                    title: Text(
-                      tr('I checked these fields against the prescription.'),
-                      style: TextStyle(fontSize: 11),
-                    ),
-                  ),
-                ],
-              ),
+            label('Medicine name and strength'),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(flex: 3, child: field(0)),
+                const SizedBox(width: 8),
+                Expanded(flex: 2, child: field(1)),
+              ],
             ),
+            EasyDoseEditor(
+              form: values[2],
+              frequency: values[3],
+              meal: values[4],
+              duration: values[5],
+              onChanged: (form, frequency, meal, duration) => setState(() {
+                for (final (index, value) in [
+                  (2, form),
+                  (3, frequency),
+                  (4, meal),
+                  (5, duration),
+                ]) {
+                  if (value == null) continue;
+                  values[index] = value;
+                  fields[index].text = value;
+                }
+                syncQuantity();
+              }),
+            ),
+            gap(16),
+            if (calculated != null)
+              QuantityResult(
+                total: calculated,
+                perDay: perDay!,
+                days: days!,
+                unit: values[2],
+                manual: quantityManual,
+                onUseCalculated: () => setState(() {
+                  quantityManual = false;
+                  syncQuantity();
+                }),
+              ),
+            if (calculated == null || quantityManual || showAll) field(8),
+            if (countedForm(values[2]) &&
+                slotDoses(values[3]) == null &&
+                days != null &&
+                explicitDose(values[3]).$1 == null)
+              TextFormField(
+                initialValue: doseUnits,
+                keyboardType: TextInputType.number,
+                decoration: InputDecoration(
+                  labelText: tr('Units per dose as written'),
+                  helperText: tr(
+                    'Example: 1 if prescribed one tablet each time',
+                  ),
+                ),
+                onChanged: (v) => setState(() {
+                  doseUnits = v.trim();
+                  syncQuantity();
+                }),
+                onSaved: (v) => doseUnits = v?.trim() ?? '',
+                validator: (v) {
+                  final text = rxText(v ?? '');
+                  final amount = int.tryParse(text);
+                  return tr(
+                    text.isNotEmpty &&
+                            (amount == null || amount < 1 || amount > 99)
+                        ? 'Enter a whole number from 1 to 99'
+                        : null,
+                  );
+                },
+              ),
+            if (calculated == null)
+              small(
+                tr(
+                  days == null
+                      ? 'No fixed course length, so enter the quantity yourself.'
+                      : 'To calculate the total, choose the times and the amount per dose.',
+                ),
+              ),
+            if (medicine.stockUnits == null && widget.id != null)
+              small(
+                tr('Track the supply after saving from your medicine list.'),
+              ),
+            if (showAll) ...[
+              for (final i in const [2, 3, 4, 5, 6, 7, 9]) field(i),
+              TextButton.icon(
+                icon: const Icon(Icons.event_outlined),
+                label: Text(
+                  tr(
+                    courseDate == null
+                        ? 'Course start: today (tap to change)'
+                        : 'Course start: ${dateKey(courseDate!)}',
+                  ),
+                ),
+                onPressed: () async {
+                  final today = DateTime.now();
+                  final selected = await showDatePicker(
+                    context: c,
+                    initialDate: courseDate ?? today,
+                    firstDate: (courseDate != null && courseDate!.year < 2020)
+                        ? courseDate!
+                        : DateTime(2020),
+                    lastDate: DateTime(today.year + 5),
+                  );
+                  if (selected != null && mounted)
+                    setState(() {
+                      courseDate = selected;
+                      syncQuantity();
+                    });
+                },
+              ),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                value: antibioticGroup,
+                onChanged: (v) => setState(() => antibioticGroup = v ?? false),
+                title: Text(tr('Show under Antibiotics')),
+                subtitle: Text(
+                  tr(
+                    'Use only if the medicine label or prescription identifies it as an antibiotic.',
+                  ),
+                ),
+              ),
+              if (medicine.quoteId != null)
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(
+                    tr('Use a manually checked price instead'),
+                    style: TextStyle(fontSize: 12),
+                  ),
+                  subtitle: Text(
+                    tr(
+                      'Replaces the online quote; manual prices do not enable cart assistance.',
+                    ),
+                    style: TextStyle(fontSize: 11),
+                  ),
+                  value: manualPrice,
+                  onChanged: (v) => setState(() => manualPrice = v),
+                ),
+              DropdownButtonFormField<String>(
+                key: ValueKey(source),
+                initialValue: source,
+                decoration: InputDecoration(
+                  labelText: tr('Source document (optional)'),
+                ),
+                items: [
+                  DropdownMenuItem<String>(
+                    value: null,
+                    child: Text(tr('No linked document')),
+                  ),
+                  if (source != null &&
+                      !s.documents.any((d) => d['id'] == source))
+                    DropdownMenuItem<String>(
+                      value: source,
+                      child: Text(tr('Linked document (not loaded)')),
+                    ),
+                  for (final d in {
+                    for (final d in s.documents)
+                      if (d['id'] is String) d['id']: d,
+                  }.values)
+                    DropdownMenuItem(
+                      value: d['id'] as String,
+                      child: Text(
+                        tr(
+                          '${d['kind']} · ${(d['id'] as String).length > 8 ? (d['id'] as String).substring(0, 8) : d['id']}',
+                        ),
+                      ),
+                    ),
+                ],
+                onChanged: busy ? null : (v) => setState(() => source = v),
+                isExpanded: true,
+              ),
+              gap(12),
+              if (medicine.stockUnits == null)
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(
+                    tr('Already purchased'),
+                    style: TextStyle(fontSize: 13),
+                  ),
+                  subtitle: Text(
+                    tr('Keep reminders; exclude from the shopping budget.'),
+                    style: TextStyle(fontSize: 11),
+                  ),
+                  value: purchased,
+                  onChanged: (v) => setState(() => purchased = v),
+                ),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                value: autoRemind,
+                onChanged: !verified
+                    ? null
+                    : (v) => setState(() => autoRemind = v ?? false),
+                title: Text(tr('Set up reminders after saving')),
+              ),
+            ] else
+              TextButton.icon(
+                onPressed: () => setState(() => showAll = true),
+                icon: const Icon(Icons.expand_more),
+                label: Text(tr('More details from the prescription')),
+              ),
             CheckboxListTile(
               contentPadding: EdgeInsets.zero,
-              value: autoRemind,
-              onChanged: !verified
-                  ? null
-                  : (v) => setState(() => autoRemind = v ?? false),
-              title: Text(tr('Set up reminders after saving')),
+              controlAffinity: ListTileControlAffinity.leading,
+              value: verified,
+              onChanged: (v) => setState(() => verified = v ?? false),
+              title: Text(
+                tr('I checked these fields against the prescription.'),
+                style: const TextStyle(fontSize: 15, color: navy),
+              ),
             ),
             if (saveError != null)
               Padding(
@@ -737,7 +972,12 @@ class _MedicineLiveState extends State<MedicineLive> {
                 ),
               ),
             ActionButton(
-              tr(busy ? 'Saving…' : 'Save Medication'),
+              tr(
+                busy
+                    ? 'Saving…'
+                    : (verified ? 'Save and turn on alarm' : 'Save Medication'),
+              ),
+              icon: null,
               onTap: busy ? null : save,
             ),
             if (widget.id != null)
@@ -790,6 +1030,9 @@ class _MedicineLiveState extends State<MedicineLive> {
       s.medicines.removeWhere((m) => m.id == medicine.id);
       s.selectedIds.remove(medicine.id);
       await s.commit();
+      unawaited(
+        s.applyReminders(prompt: false).catchError((Object _) => false),
+      );
       if (mounted) Navigator.pop(context);
     } catch (e) {
       if (mounted) message(context, tr('Could not remove'), tr('$e'));
@@ -798,9 +1041,32 @@ class _MedicineLiveState extends State<MedicineLive> {
     }
   }
 
+  bool showAll = false;
+
+  /// Total units for the course: units a day × days, when both are fixed.
+  int? autoQuantity() {
+    final days = courseDays(values[5], courseDate ?? DateTime.now());
+    final perDay = dailyUnits(values[3], int.tryParse(rxText(doseUnits)));
+    if (!countedForm(values[2]) ||
+        days == null ||
+        perDay == null ||
+        days * perDay > 100000 ||
+        isPrn('${values[3]} ${values[7]}'))
+      return null;
+    return days * perDay;
+  }
+
+  void syncQuantity() {
+    if (quantityManual) return;
+    final total = autoQuantity();
+    if (total != null) quantityInput.text = '$total';
+  }
+
   @override
   void dispose() {
-    quantityInput.dispose();
+    for (final f in fields) {
+      f.dispose();
+    }
     super.dispose();
   }
 
@@ -826,6 +1092,17 @@ class _MedicineLiveState extends State<MedicineLive> {
       return;
     }
     form.currentState!.save();
+    // The quantity field sits under "More details", which may be collapsed
+    // and so never saved: read it from its controller instead.
+    values[8] = rxText(quantityInput.text).trim();
+    final quantity = int.tryParse(values[8]);
+    if (quantity == null || quantity < 1 || quantity > 100000) {
+      setState(() {
+        showAll = true;
+        saveError = tr<String>('Enter a quantity from 1 to 100000');
+      });
+      return;
+    }
     final s = Scope.of(context);
     final owner = s.userId;
     final previousMedicines = List<Medicine>.from(s.medicines);
@@ -1009,163 +1286,365 @@ class RemindersLive extends StatefulWidget {
 
 class _RemindersLiveState extends State<RemindersLive> {
   bool busy = false, permissionBusy = false;
+  Medicine? _medicine(AppState s, Map<String, dynamic> r) =>
+      s.medicines.where((m) => m.id == r['medicine_id']).firstOrNull;
+
+  void _apply(AppState s) {
+    s.changed();
+    unawaited(s.applyReminders(prompt: false).catchError((Object _) => false));
+  }
+
+  Future<void> _setEnabled(
+    AppState s,
+    List<Map<String, dynamic>> rows,
+    bool on,
+  ) async {
+    for (final r in rows) {
+      if (!on) await s.notification.cancelReminder(r['id'] as String);
+      r['enabled'] = on;
+    }
+    _apply(s);
+  }
+
   @override
   Widget build(BuildContext c) {
     final s = Scope.of(c);
+    final before = s.beforeMealMinutes, after = s.afterMealMinutes;
+    final minutes = {
+      for (final r in s.reminders)
+        (r['hour'] as int) * 60 + (r['minute'] as int),
+    }.toList()..sort();
+    const fills = [Color(0xFFFFEED5), Color(0xFFE5EFFF), Color(0xFFEDE8FF)];
+    const edges = [Color(0xFFFFD4B7), Color(0xFFBFD8FF), Color(0xFFD3C3FF)];
     return AppFrame(
       back: true,
-      title: tr('Medicine Reminders'),
-      subtitle: tr('Choose times from your prescribed schedule.'),
+      title: tr('Alarms'),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: Icon(Icons.schedule_outlined, color: blue),
-            title: Text(tr('Bangladesh time')),
-            subtitle: Text(tr('Asia/Dhaka')),
+          Text(
+            tr('When do you eat?'),
+            style: const TextStyle(
+              fontSize: 19,
+              fontWeight: FontWeight.w700,
+              color: navy,
+            ),
           ),
-          TextButton.icon(
-            onPressed: busy ? null : () => setupMeals(c, s),
-            icon: const Icon(Icons.restaurant_outlined),
-            label: Text(tr('Meal times and offsets')),
-          ),
-          gap(15),
-          for (final r in s.reminders)
-            Tile(
-              outlined: false,
-              child: Row(
-                children: [
-                  const Bubble(Icons.notifications_none),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      tr(
-                        '${s.medicines.where((m) => m.id == r['medicine_id']).firstOrNull?.name ?? 'Medicine'}\n${(r['hour'] as int).toString().padLeft(2, '0')}:${(r['minute'] as int).toString().padLeft(2, '0')}',
+          gap(14),
+          Row(
+            children: [
+              for (final (i, label) in const [
+                'Breakfast (meal)',
+                'Lunch (meal)',
+                'Dinner (meal)',
+              ].indexed) ...[
+                if (i > 0) const SizedBox(width: 10),
+                Expanded(
+                  child: Material(
+                    color: fills[i],
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(18),
+                      side: BorderSide(color: edges[i], width: 1.5),
+                    ),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(18),
+                      onTap: busy ? null : () => setupMeals(c, s),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 76),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Text(
+                              tr(label).replaceAll(' (meal)', ''),
+                              style: const TextStyle(fontSize: 16, color: navy),
+                            ),
+                            Text(
+                              s.mealsConfigured && i < s.mealMinutes.length
+                                  ? doseClock(
+                                      s.mealMinutes[i] ~/ 60,
+                                      s.mealMinutes[i] % 60,
+                                      bangla: bangla,
+                                    )
+                                  : tr('Set'),
+                              style: const TextStyle(
+                                fontSize: 22,
+                                fontWeight: FontWeight.w700,
+                                color: navy,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                      style: const TextStyle(fontSize: 12),
                     ),
                   ),
-                  Switch(
-                    value: r['enabled'] == true,
-                    onChanged: (v) async {
-                      if (!v)
-                        await s.notification.cancelReminder(r['id'] as String);
-                      r['enabled'] = v;
-                      s.changed();
-                    },
-                  ),
-                  IconButton(
-                    tooltip: tr('Remove reminder'),
-                    onPressed: () async {
-                      await s.notification.cancelReminder(r['id'] as String);
-                      s.reminders.remove(r);
-                      s.changed();
-                    },
-                    icon: const Icon(Icons.delete_outline, color: muted),
-                  ),
-                ],
-              ),
+                ),
+              ],
+            ],
+          ),
+          gap(14),
+          Text(
+            before == null && after == null
+                ? tr('Tap a time to change it.')
+                : tr(
+                        'Tap a time to change it. Before meals = {value} minutes before, after meals = {value} minutes after (can be changed).',
+                      )
+                      .replaceFirst('{value}', digits(before ?? 0))
+                      .replaceFirst('{value}', digits(after ?? 0)),
+            style: const TextStyle(fontSize: 15, color: ink2),
+          ),
+          gap(14),
+          Text(
+            tr('Rings together'),
+            style: const TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.w700,
+              color: navy,
             ),
-          TextButton.icon(
-            onPressed: busy || permissionBusy
-                ? null
-                : () => chooseMedicine(c, s),
-            icon: const Icon(Icons.add_alarm),
-            label: Text(tr('Add reminder')),
           ),
-          TextButton.icon(
-            onPressed: busy || permissionBusy
-                ? null
-                : () async {
-                    try {
-                      if (!await s.notification.testAlarm() && c.mounted) {
-                        message(
-                          c,
-                          tr('Notification permission needed'),
-                          tr('Allow Med.ai notifications and try again.'),
-                        );
-                      }
-                    } catch (_) {
-                      if (c.mounted)
-                        message(
-                          c,
-                          tr('Could not play alarm'),
-                          tr(
-                            'Check the Medicine alarms category and alarm volume in Android settings.',
-                          ),
-                        );
-                    }
-                  },
-            icon: const Icon(Icons.volume_up_outlined),
-            label: Text(tr('Test alarm sound')),
+          Text(
+            tr('One alarm for all medicines at the same time'),
+            style: const TextStyle(fontSize: 15, color: ink2),
           ),
-          if (s.medicines.where((m) => m.verified).isEmpty)
+          gap(14),
+          if (minutes.isEmpty)
             note(
               tr(
-                'Review a medicine against your prescription before setting its reminders.',
+                s.medicines.any((m) => m.verified)
+                    ? 'No alarms yet. Alarms are made when you add a medicine.'
+                    : 'Review a medicine against your prescription before setting its reminders.',
               ),
               color: blue,
             ),
-          gap(12),
-          TextButton.icon(
-            onPressed: busy || permissionBusy
-                ? null
-                : () async {
-                    setState(() => permissionBusy = true);
-                    try {
-                      await enableMedicineAlerts(c, s);
-                    } finally {
-                      if (mounted) setState(() => permissionBusy = false);
-                    }
-                  },
-            icon: const Icon(Icons.notification_important_outlined),
-            label: Text(tr('Manage phone alarm permissions')),
-          ),
-          ActionButton(
-            tr(busy ? 'Scheduling…' : 'Save and Schedule on This Device'),
-            icon: Icons.notifications_active_outlined,
-            onTap: busy || permissionBusy
-                ? null
-                : () async {
-                    setState(() => busy = true);
-                    try {
-                      await s.commit();
-                      final allowed = await s.applyReminders().timeout(
-                        const Duration(seconds: 24),
-                      );
-                      if (c.mounted)
-                        message(
-                          c,
-                          tr(
-                            allowed
-                                ? 'Reminders scheduled'
-                                : 'Notification permission needed',
-                          ),
-                          tr(
-                            allowed
-                                ? 'Reminders are scheduled in ${s.timezone}. ${reminderDelivery(s)}'
-                                : 'Enable notifications in your device settings, then schedule again.',
-                          ),
-                        );
-                    } catch (e) {
-                      if (c.mounted)
-                        message(c, tr('Could not schedule'), tr(e.toString()));
-                    } finally {
-                      if (mounted) setState(() => busy = false);
-                    }
-                  },
-          ),
-          gap(10),
-          small(
-            tr(
-              'Open or dismiss the alert to stop the sound. Choose reminder times from the prescription, then tap Save and Schedule on this phone.',
+          for (final minute in minutes)
+            Builder(
+              builder: (c) {
+                final rows = [
+                  for (final r in s.reminders)
+                    if ((r['hour'] as int) * 60 + (r['minute'] as int) ==
+                        minute)
+                      r,
+                ];
+                final on = rows.any((r) => r['enabled'] == true);
+                final names = rows
+                    .map((r) => tr(_medicine(s, r)?.name ?? 'Medicine'))
+                    .join(', ');
+                final label = doseSlotLabel(minute, [
+                  for (final r in rows)
+                    doseMealDirection(_medicine(s, r)?.meal),
+                ], bangla: bangla);
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 14),
+                  child: Material(
+                    color: Colors.white,
+                    elevation: 2,
+                    shadowColor: const Color(0x0F2060FF),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(20),
+                      side: const BorderSide(
+                        color: Color(0xFFE6EDFF),
+                        width: 1.5,
+                      ),
+                    ),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(20),
+                      onTap: () => _medicines(c, s, minute),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 10,
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    '${doseClock(minute ~/ 60, minute % 60, bangla: bangla)} · $label',
+                                    style: TextStyle(
+                                      fontSize: 21,
+                                      fontWeight: FontWeight.w700,
+                                      height: 1.25,
+                                      color: on ? navy : ink2,
+                                    ),
+                                  ),
+                                  Text(
+                                    names,
+                                    style: const TextStyle(
+                                      fontSize: 15,
+                                      color: ink2,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Switch(
+                              value: on,
+                              onChanged: (v) => _setEnabled(s, rows, v),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          Container(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF5F8FF),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: const Color(0xFFE6EDFF), width: 1.5),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  tr('Rings even when the phone is on silent'),
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                    color: navy,
+                  ),
+                ),
+                gap(4),
+                Text(
+                  tr(
+                    'The first time, the phone asks for permission — tap "Allow".',
+                  ),
+                  style: const TextStyle(fontSize: 15, color: ink2),
+                ),
+                Wrap(
+                  spacing: 4,
+                  children: [
+                    TextButton.icon(
+                      onPressed: busy || permissionBusy
+                          ? null
+                          : () => _testSound(c, s),
+                      icon: const Icon(Icons.volume_up_outlined),
+                      label: Text(tr('Test alarm sound')),
+                    ),
+                    TextButton.icon(
+                      onPressed: busy || permissionBusy
+                          ? null
+                          : () async {
+                              setState(() => permissionBusy = true);
+                              try {
+                                await enableMedicineAlerts(c, s);
+                              } finally {
+                                if (mounted)
+                                  setState(() => permissionBusy = false);
+                              }
+                            },
+                      icon: const Icon(Icons.notification_important_outlined),
+                      label: Text(tr('Allow alarms')),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
         ],
       ),
     );
   }
+
+  Future<void> _testSound(BuildContext c, AppState s) async {
+    try {
+      if (!await s.notification.testAlarm() && c.mounted) {
+        message(
+          c,
+          tr('Notification permission needed'),
+          tr('Allow Med.ai notifications and try again.'),
+        );
+      }
+    } catch (_) {
+      if (c.mounted)
+        message(
+          c,
+          tr('Could not play alarm'),
+          tr(
+            'Check the Medicine alarms category and alarm volume in Android settings.',
+          ),
+        );
+    }
+  }
+
+  /// The medicines of one alarm time: turn one off or remove it.
+  void _medicines(BuildContext c, AppState s, int minute) =>
+      showModalBottomSheet<void>(
+        context: c,
+        showDragHandle: true,
+        backgroundColor: Colors.white,
+        builder: (sheet) => StatefulBuilder(
+          builder: (sheet, refresh) {
+            final rows = [
+              for (final r in s.reminders)
+                if ((r['hour'] as int) * 60 + (r['minute'] as int) == minute) r,
+            ];
+            return SafeArea(
+              child: ListView(
+                shrinkWrap: true,
+                padding: const EdgeInsets.fromLTRB(18, 0, 8, 18),
+                children: [
+                  Text(
+                    doseClock(minute ~/ 60, minute % 60, bangla: bangla),
+                    style: const TextStyle(
+                      fontSize: 21,
+                      fontWeight: FontWeight.w700,
+                      color: navy,
+                    ),
+                  ),
+                  for (final r in rows)
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            tr(_medicine(s, r)?.name ?? 'Medicine'),
+                            style: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w600,
+                              color: navy,
+                            ),
+                          ),
+                        ),
+                        Switch(
+                          value: r['enabled'] == true,
+                          onChanged: (v) async {
+                            await _setEnabled(s, [r], v);
+                            refresh(() {});
+                          },
+                        ),
+                        IconButton(
+                          tooltip: tr('Remove reminder'),
+                          onPressed: () async {
+                            await s.notification.cancelReminder(
+                              r['id'] as String,
+                            );
+                            s.reminders.remove(r);
+                            _apply(s);
+                            if (rows.length == 1 && sheet.mounted) {
+                              Navigator.pop(sheet);
+                            } else {
+                              refresh(() {});
+                            }
+                          },
+                          icon: const Icon(
+                            Icons.delete_outline,
+                            color: ink2,
+                            size: 26,
+                          ),
+                        ),
+                      ],
+                    ),
+                ],
+              ),
+            );
+          },
+        ),
+      );
 
   Future<void> chooseMedicine(BuildContext c, AppState s) async {
     final choices = s.medicines
@@ -1210,7 +1689,11 @@ class _RemindersLiveState extends State<RemindersLive> {
       );
       return;
     }
-    final time = await showTimePicker(context: c, initialTime: TimeOfDay.now());
+    final time = await showTimePicker(
+      context: c,
+      initialEntryMode: TimePickerEntryMode.dialOnly,
+      initialTime: TimeOfDay.now(),
+    );
     if (time == null || !c.mounted) return;
     if (s.reminders.any(
       (r) =>

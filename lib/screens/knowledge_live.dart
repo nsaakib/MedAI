@@ -11,11 +11,9 @@ import '../models.dart';
 import '../services/knowledge.dart';
 
 String referenceDate(dynamic seconds) => seconds is int
-    ? DateTime.fromMillisecondsSinceEpoch(seconds * 1000)
-          .toLocal()
-          .toString()
-          .split('.')
-          .first
+    ? DateTime.fromMillisecondsSinceEpoch(
+        seconds * 1000,
+      ).toLocal().toString().split('.').first
     : 'Not available';
 
 class KnowledgeLive extends StatefulWidget {
@@ -35,11 +33,12 @@ class _KnowledgeLiveState extends State<KnowledgeLive> {
   }
 
   final input = TextEditingController();
-  int mode = 0;
+  // True when results come from the downloaded copy.
+  bool offline = false;
   String language = 'all';
   bool busy = false;
   String? error;
-  String status = 'Search sources reviewed by your care team.';
+  String status = '';
   List<Map<String, dynamic>> results = [];
   @override
   void dispose() {
@@ -52,161 +51,232 @@ class _KnowledgeLiveState extends State<KnowledgeLive> {
   Widget build(BuildContext c) {
     final s = Scope.of(c);
     final valid = ReferenceSearch.packFresh(s.knowledgePack, DateTime.now());
+    const topics = [
+      ('Diabetes', 'diabetes', Color(0xFFE5EFFF), Color(0xFFBFD8FF)),
+      (
+        'High blood pressure',
+        'hypertension',
+        Color(0xFFFFEED5),
+        Color(0xFFFFD4B7),
+      ),
+      (
+        'Food and nutrition',
+        'nutrition diet',
+        Color(0xFFD9F7EB),
+        Color(0xFFAEEADD),
+      ),
+      ('Medicine rules', 'medicine dose', Color(0xFFEDE8FF), Color(0xFFD3C3FF)),
+    ];
     return AppFrame(
       back: true,
-      title: tr('Reviewed Health References'),
-      subtitle: tr('Exact source passages with visible citations.'),
+      title: tr('Health information'),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Segments(
-            labels: const ['Online library', 'Offline copy'],
-            value: mode,
-            onChanged: busy
-                ? (_) {}
-                : (v) => setState(() {
-                    mode = v;
-                    results = [];
-                    error = null;
-                    status = v == 0
-                        ? 'Search current approved sources.'
-                        : 'Offline source status was last checked at download.';
-                  }),
-          ),
-          if (mode == 1)
-            note(
-              tr(
-                s.knowledgePack == null
-                    ? 'No offline copy is saved. Download while connected.'
-                    : 'Offline copy · last checked ${referenceDate(s.knowledgePack!['generated_at'])}\n${valid ? 'Reading available until' : 'Copy expired at'} ${referenceDate(s.knowledgePack!['offline_until'])}. Withdrawals cannot be rechecked while offline.',
-              ),
-              color: valid ? blue : Colors.orange,
-            ),
           TextField(
             controller: input,
             maxLength: 300,
+            textInputAction: TextInputAction.search,
+            style: const TextStyle(fontSize: 18),
             decoration: InputDecoration(
-              labelText: tr('Search words'),
-              hintText: tr('Up to 20 words in the source language'),
-              prefixIcon: Icon(Icons.search, size: 18),
+              counterText: '',
+              hintText: tr('Search'),
+              filled: true,
+              fillColor: const Color(0xFFF5F8FF),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 18,
+                vertical: 18,
+              ),
+              prefixIcon: const Icon(Icons.search, size: 26, color: ink2),
+              suffixIcon: busy
+                  ? const Padding(
+                      padding: EdgeInsets.all(14),
+                      child: SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(strokeWidth: 2.5),
+                      ),
+                    )
+                  : IconButton(
+                      tooltip: tr('Search'),
+                      onPressed: search,
+                      icon: const Icon(Icons.arrow_forward, color: blue),
+                    ),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(29),
+                borderSide: const BorderSide(
+                  color: Color(0xFFCFDBFF),
+                  width: 1.5,
+                ),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(29),
+                borderSide: const BorderSide(
+                  color: Color(0xFFCFDBFF),
+                  width: 1.5,
+                ),
+              ),
             ),
             onSubmitted: (_) => busy ? null : search(),
           ),
-          gap(8),
-          DropdownButtonFormField<String>(
-            initialValue: language,
-            isExpanded: true,
-            decoration: InputDecoration(labelText: tr('Source language')),
-            items: [
-              DropdownMenuItem(value: 'all', child: Text(tr('All languages'))),
-              DropdownMenuItem(value: 'en', child: Text(tr('English'))),
-              DropdownMenuItem(value: 'bn', child: Text(tr('Bengali'))),
-            ],
-            onChanged: busy ? null : (v) => setState(() => language = v!),
-          ),
-          gap(15),
-          ActionButton(
-            tr(busy ? 'Working…' : 'Search References'),
-            icon: Icons.menu_book_outlined,
-            onTap: busy || mode == 1 && !valid ? null : search,
-          ),
-          gap(12),
-          if (error != null) note(tr(error!), color: Colors.orange),
-          small(tr(status)),
-          gap(12),
-          if (mode == 0 || valid)
-            for (final hit in results)
-              Tile(
-                onTap: () => Navigator.push(
-                  c,
-                  MaterialPageRoute<void>(
-                    builder: (_) => ReferenceDetail(
-                      id: hit['reference_id'],
-                      offline: mode == 1,
+          gap(14),
+          GridView.count(
+            crossAxisCount: 2,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            mainAxisSpacing: 10,
+            crossAxisSpacing: 10,
+            childAspectRatio: 2.6,
+            children: [
+              for (final (label, words, fill, edge) in topics)
+                Material(
+                  color: fill,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(18),
+                    side: BorderSide(color: edge, width: 1.5),
+                  ),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(18),
+                    onTap: busy
+                        ? null
+                        : () {
+                            input.text = words;
+                            search();
+                          },
+                    child: Center(
+                      child: Text(
+                        tr(label),
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w700,
+                          color: navy,
+                        ),
+                      ),
                     ),
                   ),
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      tr(hit['citation']['title']),
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    gap(8),
-                    Wrap(
-                      spacing: 7,
-                      runSpacing: 6,
-                      children: [
-                        Pill(tr(hit['citation']['publisher'])),
-                        Pill(
-                          tr(hit['citation']['source_version']),
-                          color: purple,
-                        ),
-                        if (mode == 1)
-                          Pill(tr('Offline copy'), color: Colors.orange),
-                      ],
-                    ),
-                    gap(12),
-                    SelectableText(
-                      hit['excerpt'],
-                      style: const TextStyle(fontSize: 12, height: 1.7),
-                    ),
-                    gap(12),
-                    small(
-                      tr(
-                        '${hit['section']} · ${hit['citation']['audience']}\n${hit['citation']['jurisdiction']}\nReview due ${referenceDate(hit['citation']['review_due'])}',
-                      ),
-                    ),
-                    gap(10),
-                    Text(
-                      tr('Read source details ›'),
-                      style: TextStyle(color: blue, fontSize: 11),
-                    ),
-                  ],
-                ),
+            ],
+          ),
+          gap(16),
+          if (error != null) note(tr(error!), color: Colors.orange),
+          if (results.isNotEmpty) ...[
+            Text(
+              tr('Checked information'),
+              style: const TextStyle(
+                fontSize: 19,
+                fontWeight: FontWeight.w700,
+                color: navy,
               ),
-          Heading(tr('Offline Reading')),
-          small(
-            tr(
-              'Download the approved library to encrypted device storage for up to 24 hours. Individual source review dates may expire sooner.',
             ),
-          ),
-          gap(10),
-          ActionButton(
-            tr('Refresh Offline Copy'),
-            icon: Icons.download_outlined,
-            onTap: busy ? null : download,
-          ),
-          if (s.knowledgePack != null)
-            TextButton(
-              onPressed: busy
-                  ? null
-                  : () async {
-                      try {
-                        await s.removeKnowledgePack();
-                        if (mounted) setState(() => results = []);
-                      } catch (e) {
-                        if (mounted) setState(() => error = '$e');
-                      }
-                    },
-              child: Text(tr('Remove downloaded copy')),
+            gap(10),
+          ] else if (status.isNotEmpty && error == null)
+            Text(tr(status), style: const TextStyle(fontSize: 15, color: ink2)),
+          for (final hit in results)
+            Container(
+              margin: const EdgeInsets.only(bottom: 14),
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(22),
+                border: Border.all(color: const Color(0xFFE6EDFF), width: 1.5),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x0F2060FF),
+                    blurRadius: 14,
+                    offset: Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    tr(hit['citation']['title']),
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                      color: navy,
+                    ),
+                  ),
+                  gap(6),
+                  SelectableText(
+                    hit['excerpt'],
+                    style: const TextStyle(
+                      fontSize: 16,
+                      height: 1.5,
+                      color: navy,
+                    ),
+                  ),
+                  gap(6),
+                  Text(
+                    tr(
+                      'Source: {value}',
+                    ).replaceAll('{value}', tr(hit['citation']['publisher'])),
+                    style: const TextStyle(fontSize: 14, color: ink2),
+                  ),
+                  gap(10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size.fromHeight(48),
+                            shape: const StadiumBorder(),
+                            side: const BorderSide(
+                              color: Color(0xFFCFDBFF),
+                              width: 1.5,
+                            ),
+                            foregroundColor: const Color(0xFF145AE0),
+                          ),
+                          onPressed: () => Navigator.push(
+                            c,
+                            MaterialPageRoute<void>(
+                              builder: (_) => ReferenceDetail(
+                                id: hit['reference_id'],
+                                offline: offline,
+                              ),
+                            ),
+                          ),
+                          child: Text(
+                            tr('Read all'),
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: FilledButton(
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size.fromHeight(48),
+                            shape: const StadiumBorder(),
+                            backgroundColor: const Color(0xFFF5F8FF),
+                            foregroundColor: navy,
+                          ),
+                          onPressed: busy ? null : download,
+                          child: Text(
+                            tr(valid ? 'Saved offline' : 'Keep offline'),
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
-          gap(15),
-          note(
+          gap(6),
+          Text(
             tr(
               'Sources are approved by your configured care team. Retrieval does not verify clinical correctness, diagnose symptoms, or recommend treatment. Ask your care team when unsure.',
             ),
-            color: blue,
-          ),
-          rowTile(
-            Icons.people_outline,
-            tr('Request Care Team Review'),
-            tr('Share your concern and saved records.'),
-            () => go(c, 'handoff'),
+            style: const TextStyle(fontSize: 14, color: ink2),
           ),
         ],
       ),
@@ -223,7 +293,7 @@ class _KnowledgeLiveState extends State<KnowledgeLive> {
     try {
       if (ReferenceSearch.tokens(input.text).length > 20)
         throw StateError('Use up to 20 distinct search words.');
-      if (mode == 1) {
+      if (offline) {
         if (!ReferenceSearch.packFresh(s.knowledgePack, DateTime.now()))
           throw StateError('Refresh your offline copy while connected.');
         final found = ReferenceSearch.offline(
@@ -253,11 +323,18 @@ class _KnowledgeLiveState extends State<KnowledgeLive> {
         });
       }
     } catch (e) {
+      // Offline: use the downloaded copy if it is still current.
+      if (!offline &&
+          ReferenceSearch.packFresh(s.knowledgePack, DateTime.now())) {
+        offline = true;
+        if (mounted) setState(() => busy = false);
+        return search();
+      }
       if (mounted)
         setState(
-          () => error = mode == 0
-              ? 'Could not search online: $e. Use Offline copy if you have a current download.'
-              : e.toString(),
+          () => error = offline
+              ? e.toString()
+              : 'Could not search online. Check the connection, or keep a copy offline while connected.',
         );
     } finally {
       if (mounted) setState(() => busy = false);

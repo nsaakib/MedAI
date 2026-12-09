@@ -10,7 +10,6 @@ import 'package:med_ai/main.dart';
 import 'package:med_ai/screens/chat_doctor_list.dart';
 import 'package:med_ai/screens/medicines_live.dart';
 
-
 class MemoryVault extends Vault {
   Map<String, dynamic>? saved;
   @override
@@ -154,15 +153,32 @@ void main() {
     expect(find.textContaining('Test clinic'), findsOneWidget);
     expect(find.byType(Tile), findsNothing);
     expect(find.text('Find matching doctors'), findsOneWidget);
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: ChatDoctorList(
-      turn: {...turn, 'triage': {'level': 'clarify'}},
-    ))));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ChatDoctorList(
+            turn: {
+              ...turn,
+              'triage': {'level': 'clarify'},
+            },
+          ),
+        ),
+      ),
+    );
     expect(find.text('Directory test doctor'), findsOneWidget);
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: ChatDoctorList(
-      turn: {...turn, 'triage': {'level': 'emergency'}},
-    ))));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ChatDoctorList(
+            turn: {
+              ...turn,
+              'triage': {'level': 'emergency'},
+            },
+          ),
+        ),
+      ),
+    );
     expect(find.text('Directory test doctor'), findsNothing);
-
   });
   testWidgets(
     'medicine actions are filled rounded controls on every medicine card',
@@ -177,17 +193,20 @@ void main() {
           home: Scope(state: s, child: const MedicineListLive()),
         ),
       );
-      expect(find.text('Brand alternatives'), findsNWidgets(2));
-      expect(find.text('Auto-schedule reminders'), findsNWidgets(2));
-      expect(find.text('Mark taken'), findsNWidgets(2));
-      // The sync-status notice is not a medicine card and keeps its styling.
-      expect(
-        tester
-            .widgetList<Tile>(find.byType(Tile))
-            .where((tile) => !tile.outlined)
-            .length,
-        greaterThanOrEqualTo(4),
-      );
+      // Tapping a card opens its actions in a sheet.
+      expect(find.byType(MedicineCard), findsNWidgets(2));
+      for (var i = 0; i < 2; i++) {
+        await tester.ensureVisible(find.byType(MedicineCard).at(i));
+        await tester.tap(find.byType(MedicineCard).at(i));
+        await tester.pumpAndSettle();
+        expect(find.text('Brand alternatives'), findsOneWidget);
+        expect(find.text('Auto-schedule reminders'), findsOneWidget);
+        expect(find.text('Mark taken'), findsOneWidget);
+        await tester.tapAt(const Offset(5, 5));
+        await tester.pumpAndSettle();
+      }
+      // One large card per medicine.
+      expect(find.byType(MedicineCard), findsNWidgets(2));
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
       s.dispose();

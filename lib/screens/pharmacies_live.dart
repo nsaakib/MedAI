@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../design.dart';
 import '../models.dart';
+import '../services/api.dart';
 import '../motion.dart';
 
 class PharmaciesLive extends StatefulWidget {
@@ -109,7 +110,15 @@ class _PharmaciesLiveState extends State<PharmaciesLive> {
               .toList();
         });
     } catch (e) {
-      if (mounted) setState(() => error = '$e');
+      if (mounted) {
+        setState(
+          () => error = e is StateError
+              ? e.message
+              : e is ApiError
+              ? e.message
+              : 'Pharmacies could not be loaded. Check the connection and try again.',
+        );
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -136,59 +145,159 @@ class _PharmaciesLiveState extends State<PharmaciesLive> {
       );
   }
 
+  Widget _pharmacy(Map<String, dynamic> p) {
+    final km = digits(((p['distance_m'] as int) / 1000).toStringAsFixed(1));
+    final address = p['address'].toString();
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: border, width: 1.5),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Bubble(Icons.local_pharmacy_outlined, color: purple),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      tr(p['name']),
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                        color: navy,
+                      ),
+                    ),
+                    Text(
+                      tr(
+                        '{value} km · straight line',
+                      ).replaceAll('{value}', km),
+                      style: const TextStyle(fontSize: 15, color: ink2),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          gap(8),
+          Text(
+            tr(address.isEmpty ? 'Address not mapped' : address),
+            style: const TextStyle(fontSize: 15, color: navy, height: 1.4),
+          ),
+          if (p['opening_hours'] != null)
+            Text(
+              tr('Reported hours: ${p['opening_hours']}'),
+              style: const TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: Color(0xFF0A6B51),
+              ),
+            ),
+          gap(10),
+          Row(
+            children: [
+              Expanded(
+                child: _pill(
+                  'Directions',
+                  Icons.directions_outlined,
+                  () => maps(p),
+                ),
+              ),
+              if (p['phone'] != null) ...[
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _pill(
+                    'Call',
+                    Icons.call_outlined,
+                    () => launchUrl(Uri(scheme: 'tel', path: p['phone'])),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _pill(String label, IconData icon, VoidCallback onTap) =>
+      OutlinedButton.icon(
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size.fromHeight(48),
+          shape: const StadiumBorder(),
+          side: const BorderSide(color: Color(0xFFCFDBFF), width: 1.5),
+          backgroundColor: soft,
+          foregroundColor: const Color(0xFF145AE0),
+        ),
+        onPressed: onTap,
+        icon: Icon(icon, size: 22),
+        label: Text(
+          tr(label),
+          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+        ),
+      );
+
   @override
   Widget build(BuildContext c) => AppFrame(
     back: true,
     title: tr('Nearby Pharmacies'),
-    subtitle: tr('Choose a nearby pharmacy for an in-person purchase.'),
     child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        note(
-          tr(
-            'Use your location to show mapped pharmacies. Location is sent only for this search, not saved to your patient record. Listings do not confirm medicine stock.',
-          ),
-          color: blue,
-        ),
-        DropdownButtonFormField<int>(
-          initialValue: radius,
-          decoration: InputDecoration(labelText: tr('Search radius')),
-          items: [
-            DropdownMenuItem(value: 1000, child: Text(tr('Within 1 km'))),
-            DropdownMenuItem(value: 3000, child: Text(tr('Within 3 km'))),
-            DropdownMenuItem(value: 5000, child: Text(tr('Within 5 km'))),
+        BigChoices<int>(
+          label: 'Search radius',
+          columns: 3,
+          value: radius,
+          options: const [
+            (1000, '1 km'),
+            (3000, '3 km'),
+            (5000, '5 km'),
           ],
-          onChanged: busy ? null : (v) => setState(() => radius = v!),
+          onChanged: busy ? null : (v) => setState(() => radius = v),
         ),
-        gap(12),
         ActionButton(
           tr('Find Near My Location'),
           icon: Icons.my_location,
           onTap: busy ? null : locate,
         ),
+        gap(10),
+        Text(
+          tr(
+            'Distance is measured in a straight line, so the road may be a little longer.',
+          ),
+          style: const TextStyle(fontSize: 15, color: ink2, height: 1.4),
+        ),
+        gap(12),
         if (busy)
           const Padding(
             padding: EdgeInsets.all(25),
             child: Center(child: MedLoader(label: 'Finding pharmacies…')),
           ),
         if (error != null) ...[
-          gap(12),
           note(tr(error!)),
-          TextButton(
-            onPressed: Geolocator.openAppSettings,
-            child: Text(tr('Open location permissions')),
+          SoftButton(
+            'Open location permissions',
+            icon: Icons.settings_outlined,
+            onTap: Geolocator.openAppSettings,
+          ),
+          SoftButton(
+            'Open location service settings',
+            icon: Icons.location_on_outlined,
+            onTap: Geolocator.openLocationSettings,
           ),
         ],
-        TextButton(
-          onPressed: Geolocator.openLocationSettings,
-          child: Text(tr('Open location service settings')),
-        ),
         if (position != null) ...[
-          gap(16),
           ClipRRect(
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(22),
             child: SizedBox(
-              height: 280,
+              height: 260,
               child: FlutterMap(
                 key: ValueKey(
                   '${position!.latitude}/${position!.longitude}/$radius',
@@ -207,12 +316,12 @@ class _PharmaciesLiveState extends State<PharmaciesLive> {
                     markers: [
                       Marker(
                         point: position!,
-                        width: 28,
-                        height: 28,
+                        width: 34,
+                        height: 34,
                         child: const Icon(
                           Icons.my_location,
                           color: blue,
-                          size: 25,
+                          size: 30,
                         ),
                       ),
                       for (final p in pharmacies)
@@ -221,14 +330,14 @@ class _PharmaciesLiveState extends State<PharmaciesLive> {
                             (p['latitude'] as num).toDouble(),
                             (p['longitude'] as num).toDouble(),
                           ),
-                          width: 38,
-                          height: 38,
+                          width: 44,
+                          height: 44,
                           child: GestureDetector(
                             onTap: () => maps(p),
                             child: const Icon(
                               Icons.local_pharmacy,
                               color: purple,
-                              size: 30,
+                              size: 36,
                             ),
                           ),
                         ),
@@ -243,11 +352,11 @@ class _PharmaciesLiveState extends State<PharmaciesLive> {
                           Uri.parse('https://www.openstreetmap.org/copyright'),
                           mode: LaunchMode.externalApplication,
                         ),
-                        child: Padding(
-                          padding: EdgeInsets.all(5),
+                        child: const Padding(
+                          padding: EdgeInsets.all(6),
                           child: Text(
-                            tr('© OpenStreetMap contributors'),
-                            style: TextStyle(fontSize: 10),
+                            '© OpenStreetMap contributors',
+                            style: TextStyle(fontSize: 12),
                           ),
                         ),
                       ),
@@ -258,7 +367,11 @@ class _PharmaciesLiveState extends State<PharmaciesLive> {
             ),
           ),
           gap(14),
-          Heading(tr('${pharmacies.length} mapped pharmacies')),
+          Heading(
+            tr(
+              '{value} mapped pharmacies',
+            ).replaceAll('{value}', digits(pharmacies.length)),
+          ),
           if (pharmacies.isEmpty)
             note(
               tr(
@@ -266,59 +379,27 @@ class _PharmaciesLiveState extends State<PharmaciesLive> {
               ),
               color: blue,
             ),
-          for (final p in pharmacies)
-            Tile(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    tr(p['name']),
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w700,
-                      fontSize: 14,
-                    ),
-                  ),
-                  gap(6),
-                  small(
-                    tr(
-                      '${((p['distance_m'] as int) / 1000).toStringAsFixed(1)} km · ${p['address'].toString().isEmpty ? 'Address not mapped' : p['address']}',
-                    ),
-                  ),
-                  if (p['opening_hours'] != null)
-                    small(tr('Reported hours: ${p['opening_hours']}')),
-                  Row(
-                    children: [
-                      TextButton.icon(
-                        onPressed: () => maps(p),
-                        icon: const Icon(Icons.directions_outlined, size: 18),
-                        label: Text(tr('Directions')),
-                      ),
-                      if (p['phone'] != null)
-                        TextButton.icon(
-                          onPressed: () =>
-                              launchUrl(Uri(scheme: 'tel', path: p['phone'])),
-                          icon: const Icon(Icons.call_outlined, size: 18),
-                          label: Text(tr('Call')),
-                        ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
+          for (final p in pharmacies) _pharmacy(p),
         ],
-        gap(16),
+        gap(10),
         Heading(tr('Search another area')),
         TextField(
           controller: area,
+          style: const TextStyle(fontSize: 18),
           decoration: InputDecoration(
             labelText: tr('City or neighbourhood (optional)'),
+            hintText: tr('Dhanmondi, Dhaka'),
           ),
         ),
         gap(12),
-        ActionButton(
-          tr('Open Google Maps'),
+        SoftButton(
+          'Open Google Maps',
           icon: Icons.map_outlined,
           onTap: () => maps(),
+        ),
+        gap(4),
+        small(
+          'Location is sent only for this search, not saved to your patient record. Listings do not confirm medicine stock.',
         ),
       ],
     ),

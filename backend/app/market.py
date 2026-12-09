@@ -15,6 +15,10 @@ class MarketUnavailable(ValueError):
     pass
 
 
+class MarketConnectionError(MarketUnavailable):
+    """The supplier could not be reached; retrying may succeed."""
+
+
 BASE = "https://www.arogga.com"
 
 
@@ -213,7 +217,7 @@ class MarketClient:
                     raise MarketUnavailable("Supplier response is too large.")
             text = data.decode("utf-8", errors="replace")
         except (HTTPError, URLError, TimeoutError, OSError):
-            raise MarketUnavailable(
+            raise MarketConnectionError(
                 "Could not connect to the price source. Try again or enter a price manually."
             )
         with self.lock:

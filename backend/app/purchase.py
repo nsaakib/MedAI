@@ -6,11 +6,12 @@ from pydantic import Field
 from fastapi import Depends, HTTPException
 from .schemas import Strict
 from .core import now, uid
+from .bangla_rx import form_text, strength_key
 from .market import MarketClient, MarketUnavailable
 
 
 def form_key(value):
-    v = re.sub(r"[^a-z]", "", value.lower())
+    v = re.sub(r"[^a-z]", "", form_text(value).lower())
     return {
         "tab": "tablet",
         "tablets": "tablet",
@@ -24,8 +25,7 @@ def form_key(value):
 def compatible(med, quote):
     return (
         bool(med.get("product_match_confirmed"))
-        and re.sub(r"\s+", "", med.get("strength", "")).lower()
-        == re.sub(r"\s+", "", quote["strength"]).lower()
+        and strength_key(med.get("strength", "")) == strength_key(quote["strength"])
         and form_key(med.get("form", "")) == form_key(quote["form"])
         and form_key(med.get("quantity_unit", "unit")) == form_key(quote["base_unit"])
     )

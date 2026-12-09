@@ -11,6 +11,7 @@ import '../motion.dart';
 import 'bulk_prices.dart';
 import 'arogga_cart.dart';
 import 'workspace.dart';
+import 'brand_choices.dart';
 
 enum PurchaseStep { prices, total, budget, result, quantities, basket }
 
@@ -80,25 +81,16 @@ class _PurchaseFlowLiveState extends State<PurchaseFlowLive> {
 
   @override
   Widget build(BuildContext c) {
-    final titles = [
-      'Medicine Prices',
-      'Full Prescription Cost',
-      'Set Your Budget',
-      'Budget Result',
-      'Quantities Within Budget',
-      'Review Budget Basket',
-    ];
     return AppFrame(
       back: true,
-      title: tr(titles[widget.step.index]),
-      subtitle: tr(
-        'Purchase estimate · BDT · prescribed instructions stay unchanged.',
-      ),
+      title: tr('Prices & budget'),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (Scope.of(c).needsSignIn || Scope.of(c).conflict)
             const SyncStatus(),
+          stepBar(c),
+          gap(12),
           if (busy)
             const Padding(
               padding: EdgeInsets.all(28),
@@ -160,8 +152,9 @@ class _PurchaseFlowLiveState extends State<PurchaseFlowLive> {
         if (mounted) setState(() => priceProgress = status);
       });
       if (mounted && summary != null) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(tr(summary))));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(tr(summary))));
       }
       if (mounted) await load();
     } catch (e) {
@@ -212,7 +205,8 @@ class _PurchaseFlowLiveState extends State<PurchaseFlowLive> {
     final current = s.medicines.where((m) => m.id == id).firstOrNull;
     if (current == null || jsonEncode(current.toJson()) != original) {
       setState(
-        () => error = 'Medicine details changed during review. Review the latest details again.',
+        () => error =
+            'Medicine details changed during review. Review the latest details again.',
       );
       return;
     }
@@ -231,19 +225,66 @@ class _PurchaseFlowLiveState extends State<PurchaseFlowLive> {
     }
   }
 
+  /// 1 · Prices → 2 · Budget → 3 · Buy, as in the design.
+  Widget stepBar(BuildContext c) {
+    final at = switch (widget.step) {
+      PurchaseStep.prices || PurchaseStep.total => 0,
+      PurchaseStep.basket => 2,
+      _ => 1,
+    };
+    return Row(
+      children: [
+        for (final (i, (label, route)) in const [
+          ('1 · Prices', '/prices'),
+          ('2 · Budget', '/budget'),
+          ('3 · Buy', '/basket'),
+        ].indexed) ...[
+          if (i > 0) const SizedBox(width: 8),
+          Expanded(
+            child: FilledButton(
+              style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(50),
+                padding: EdgeInsets.zero,
+                backgroundColor: at == i ? navy : Colors.white,
+                foregroundColor: at == i ? Colors.white : navy,
+                side: at == i
+                    ? null
+                    : const BorderSide(color: Color(0xFFCFDBFF), width: 1.5),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+              ),
+              onPressed: () {
+                if (at != i) Navigator.of(c).pushReplacementNamed(route);
+              },
+              child: Text(
+                tr(label),
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: at == i ? Colors.white : navy,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
   Widget amount(String label, int? value, {bool big = false}) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 9),
     child: Row(
       children: [
         Expanded(
-          child: Text(tr(label), style: TextStyle(fontSize: big ? 14 : 12)),
+          child: Text(tr(label), style: TextStyle(fontSize: big ? 17 : 15)),
         ),
         Flexible(
           child: Text(
             tr(value == null ? 'Not complete' : money(value)),
             textAlign: TextAlign.right,
             style: TextStyle(
-              fontSize: big ? 24 : 14,
+              fontSize: big ? 30 : 17,
               fontWeight: FontWeight.w700,
             ),
           ),
@@ -259,129 +300,155 @@ class _PurchaseFlowLiveState extends State<PurchaseFlowLive> {
 
   List<Widget> priceSummary(BuildContext c) {
     final s = Scope.of(c);
+    final total = plan!['known_full_total_minor'];
+    final incomplete = (plan!['unpriced_count'] as int) > 0;
     return [
+      Text(
+        tr(
+          'The price of what you need to finish the course. Quantities are calculated for you.',
+        ),
+        style: const TextStyle(fontSize: 16, color: ink2),
+      ),
+      gap(14),
       for (final row in rows)
         Builder(
           builder: (c) {
             final m = s.medicines.firstWhere((m) => m.id == row['medicine_id']);
-            final q = row['quote'] as Map?;
-            return Tile(
-              outlined: false,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      const Bubble(Icons.medication_outlined),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          tr('${m.name} ${m.strength}'),
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 14,
+            final price = row['line_total_minor'];
+            final need = m.neededToBuy;
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 14),
+              child: Material(
+                color: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20),
+                  side: const BorderSide(color: Color(0xFFE6EDFF), width: 1.5),
+                ),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(20),
+                  onTap: () => go(c, 'medicine', arguments: m.id),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                [
+                                  m.name,
+                                  m.strength,
+                                ].where((x) => x.isNotEmpty).join(' '),
+                                style: const TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w700,
+                                  color: navy,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              need <= 0
+                                  ? tr('Enough')
+                                  : price == null
+                                  ? tr('No price yet')
+                                  : tr(money(price)),
+                              style: TextStyle(
+                                fontSize: 19,
+                                fontWeight: FontWeight.w700,
+                                color: need > 0 && price == null
+                                    ? const Color(0xFFB45309)
+                                    : navy,
+                              ),
+                            ),
+                          ],
+                        ),
+                        gap(6),
+                        Text(
+                          need <= 0
+                              ? tr('No additional purchase needed')
+                              : tr(
+                                  'Need {value}',
+                                ).replaceAll('{value}', digits(need)),
+                          style: const TextStyle(fontSize: 15, color: ink2),
+                        ),
+                        gap(6),
+                        OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size(0, 44),
+                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                            backgroundColor: const Color(0xFFF5F8FF),
+                            foregroundColor: const Color(0xFF145AE0),
+                            side: const BorderSide(
+                              color: Color(0xFFCFDBFF),
+                              width: 1.5,
+                            ),
+                            shape: const StadiumBorder(),
+                          ),
+                          onPressed: () => showBrandChoices(c, s, m),
+                          child: Text(
+                            tr('See cheaper brands'),
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
-                      ),
-                      IconButton(
-                        tooltip: tr('Edit prescription details'),
-                        onPressed: () => go(c, 'medicine', arguments: m.id),
-                        icon: const Icon(
-                          Icons.edit_outlined,
-                          size: 19,
-                          color: blue,
-                        ),
-                      ),
-                    ],
-                  ),
-                  gap(10),
-                  small(
-                    tr(
-                      '${m.quantity} course units · ${m.neededToBuy} to buy · ${m.form}',
+                      ],
                     ),
                   ),
-                  if (m.stockUnits == null)
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(
-                        tr('Already purchased'),
-                        style: TextStyle(fontSize: 12),
-                      ),
-                      value: m.purchased,
-                      onChanged: busy
-                          ? null
-                          : (v) async {
-                              setState(() => busy = true);
-                              m.purchased = v;
-                              if (v) s.selectedIds.remove(m.id);
-                              try {
-                                await s.commit();
-                                await load();
-                              } catch (e) {
-                                if (mounted)
-                                  setState(() {
-                                    error = '$e';
-                                    busy = false;
-                                  });
-                              }
-                            },
-                    ),
-                  if (m.neededToBuy > 0) ...[
-                    amount('Purchase estimate', row['line_total_minor']),
-                    if (q != null) ...[
-                      small(
-                        tr(
-                          '৳${q['unit_price_bdt']} per unit · ${q['pack_label']}',
-                        ),
-                      ),
-                      small(
-                        tr(
-                          '${row['packs']} pack(s) · ${row['supplied_units']} units supplied\nArogga · ${q['available'] == true ? 'Listed in stock' : 'Listed unavailable'}',
-                        ),
-                      ),
-                    ] else
-                      small(
-                        tr(
-                          m.priceConfirmed
-                              ? 'Your entered unit price · ${money(m.unitPrice)}'
-                              : 'Match an exact product to fetch its current price.',
-                        ),
-                      ),
-                    if (row['reason'] != 'Included')
-                      small(
-                        tr(row['reason']),
-                        color: row['line_total_minor'] == null
-                            ? Colors.orange
-                            : muted,
-                      ),
-                  ] else
-                    Pill(tr('No additional purchase needed'), color: mint),
-                ],
+                ),
               ),
             );
           },
         ),
-      if ((plan!['unpriced_count'] as int) > 0) missingNotice(),
-      Tile(
-        outlined: false,
-        color: soft,
-        child: amount(
-          'Known total + delivery reserve',
-          plan!['known_full_total_minor'],
-          big: true,
+      Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            colors: [Color(0xFF285BFF), Color(0xFF12B4F9)],
+          ),
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Expanded(
+              child: Text(
+                tr('Total cost'),
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+            Text(
+              // Never show ৳0 when no medicine has a price yet.
+              total == null ||
+                      (incomplete &&
+                          total == (plan!['delivery_reserve_minor'] ?? 0))
+                  ? tr('Not known yet')
+                  : tr(money(total)),
+              style: const TextStyle(
+                fontSize: 28,
+                fontWeight: FontWeight.w700,
+                color: Colors.white,
+              ),
+            ),
+          ],
         ),
       ),
-      ActionButton(
-        tr('Update All Online Prices'),
-        icon: Icons.price_check,
-        onTap: () => batchPrices(c),
-      ),
-      gap(10),
-      ActionButton(tr('View Total'), onTap: () => go(c, 'total-cost')),
-      gap(12),
-      TextButton(
-        onPressed: () => go(c, 'reminders'),
-        child: Text(tr('Already have your medicines? Set alarms →')),
+      if (incomplete) ...[gap(10), missingNotice()],
+      TextButton.icon(
+        onPressed: busy ? null : () => batchPrices(c),
+        icon: const Icon(Icons.refresh),
+        label: Text(tr('Update prices from Arogga')),
       ),
     ];
   }
@@ -464,11 +531,12 @@ class _PurchaseFlowLiveState extends State<PurchaseFlowLive> {
               decoration: InputDecoration(
                 labelText: tr('Delivery reserve (BDT)'),
               ),
-              validator: (v) =>
-                  tr(amountValid(v) ??
-                  ((minorAmount(v ?? '') ?? 0) > 10000000
-                      ? 'Delivery reserve is too large'
-                      : null)),
+              validator: (v) => tr(
+                amountValid(v) ??
+                    ((minorAmount(v ?? '') ?? 0) > 10000000
+                        ? 'Delivery reserve is too large'
+                        : null),
+              ),
             ),
             gap(12),
             small(
@@ -776,8 +844,9 @@ class _PurchaseFlowLiveState extends State<PurchaseFlowLive> {
               if (row['review_required'] == true)
                 TextButton(
                   onPressed: () async {
-                    await Navigator.of(c)
-                        .pushNamed('/medicine', arguments: row['medicine_id']);
+                    await Navigator.of(
+                      c,
+                    ).pushNamed('/medicine', arguments: row['medicine_id']);
                     if (mounted) await load();
                   },
                   child: Text(tr('Review medicine to enable purchase')),
@@ -846,7 +915,7 @@ class _PurchaseFlowLiveState extends State<PurchaseFlowLive> {
                   child: Text(tr('Confirm medicine details & include')),
                 ),
               if (r['line_total_minor'] != null)
-                amount('Estimate', r['line_total_minor']),
+                amount('Estimated price', r['line_total_minor']),
               if (r['included'] == true && r['cart_eligible'] != true)
                 small(
                   tr(
@@ -945,7 +1014,8 @@ class _PurchaseFlowLiveState extends State<PurchaseFlowLive> {
         if (mounted)
           setState(() {
             plan = fresh;
-            error = 'The estimate changed. Refresh and review the basket before continuing.';
+            error =
+                'The estimate changed. Refresh and review the basket before continuing.';
             acceptIncomplete = false;
           });
         return;

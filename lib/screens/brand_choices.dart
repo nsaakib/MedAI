@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 
 import '../models.dart';
 import '../design.dart';
+import '../services/api.dart';
+import '../services/purchase_math.dart';
 
 Future<void> showBrandChoices(
   BuildContext context,
@@ -35,6 +37,13 @@ class _BrandChoicesState extends State<_BrandChoices> {
   var saving = false;
   String? owner, failure;
 
+  /// Arogga price per alternative id: a quote, or null when not found.
+  final prices = <String, Map<String, dynamic>?>{};
+
+  /// Alternatives whose price could not be checked (connection problem).
+  final unreachable = <String>{};
+  var fetching = false;
+
   String get path =>
       '/medicine-brands/${Uri.encodeComponent(widget.medicine.id)}';
 
@@ -42,7 +51,92 @@ class _BrandChoicesState extends State<_BrandChoices> {
   void initState() {
     super.initState();
     owner = widget.state.userId;
-    data = widget.state.api.request('GET', path);
+    data = fetchOptions();
+  }
+
+  Future<dynamic> fetchOptions() =>
+      widget.state.api.request('GET', path).then((root) {
+        fetchPrices(root);
+        return root;
+      });
+
+  /// A block body: a setState callback must not return the Future.
+  void reload() => setState(() {
+    data = fetchOptions();
+  });
+
+  /// Looks up each alternative on Arogga so the list can be compared by
+  /// price. A listing whose strength or form differs counts as not found.
+  /// One at a time: each lookup reads several supplier pages, and parallel
+  /// lookups overload the supplier and time out.
+  Future<void> fetchPrices(dynamic root) async {
+    if (fetching) return;
+    fetching = true;
+    final items = root is Map ? root['candidates'] as List? ?? [] : [];
+    try {
+      for (final raw in items.whereType<Map>()) {
+        final id = raw['id'] as String;
+        if (prices.containsKey(id)) continue;
+        if (!mounted || owner != widget.state.userId) return;
+        if (unreachable.remove(id)) setState(() {});
+        Map<String, dynamic>? q;
+        var reached = true;
+        try {
+          final response = await widget.state.api.request(
+            'POST',
+            '/market/resolve',
+            {
+              'name': raw['name'],
+              'strength': raw['strength'],
+              'form': raw['form'],
+            },
+          );
+          q = Map<String, dynamic>.from(response as Map);
+          final same =
+              strengthKey(raw['strength'] as String) ==
+                  strengthKey(q['strength'] as String) &&
+              quantityFormKey(raw['form'] as String) ==
+                  quantityFormKey(q['form'] as String);
+          if (!same) q = null;
+        } on ApiError catch (e) {
+          reached = e.status == 409;
+        } catch (_) {
+          reached = false;
+        }
+        if (!mounted || owner != widget.state.userId) return;
+        setState(() {
+          if (reached) {
+            prices[id] = q;
+          } else {
+            unreachable.add(id);
+          }
+        });
+      }
+    } finally {
+      fetching = false;
+      if (mounted) setState(() {});
+    }
+  }
+
+  String priceLine(String id) {
+    if (unreachable.contains(id)) {
+      return tr('Could not check the price now');
+    }
+    if (!prices.containsKey(id)) return tr('Checking the Arogga price…');
+    final q = prices[id];
+    if (q == null) return tr('Not found on Arogga');
+    return tr('Arogga: {value} each · {value}')
+        .replaceFirst('{value}', money(q['unit_price_minor'] as int))
+        .replaceFirst(
+          '{value}',
+          '${money(q['pack_price_minor'] as int)} / ${q['pack_label']}'
+              '${q['available'] == true ? '' : ' · ${tr('Listed unavailable')}'}',
+        );
+  }
+
+  bool cheaper(String id, int? mine) {
+    final unit = prices[id]?['unit_price_minor'];
+    return mine != null && unit is int && unit < mine;
   }
 
   Future<void> choose(String? id, String label) async {
@@ -84,12 +178,13 @@ class _BrandChoicesState extends State<_BrandChoices> {
         'confirmed': true,
       });
       if (mounted && owner == widget.state.userId) {
-        setState(() => data = widget.state.api.request('GET', path));
+        reload();
       }
     } catch (_) {
       if (mounted)
         setState(
-          () => failure = 'The preference was not saved. Check your connection and the current prescription.',
+          () => failure =
+              'The preference was not saved. Check your connection and the current prescription.',
         );
     } finally {
       if (mounted) setState(() => saving = false);
@@ -107,6 +202,7 @@ class _BrandChoicesState extends State<_BrandChoices> {
         final root = snapshot.data;
         final items = root is Map ? root['candidates'] as List? ?? [] : [];
         final selected = root is Map ? root['preferred_id'] : null;
+        final mine = m.unitPrice > 0 ? m.unitPrice : null;
         return ListView(
           padding: const EdgeInsets.all(20),
           children: [
@@ -116,6 +212,13 @@ class _BrandChoicesState extends State<_BrandChoices> {
             ),
             const SizedBox(height: 10),
             Text(tr('Prescribed: ${m.name} ${m.strength} · ${m.form}')),
+            if (mine != null)
+              Text(
+                tr(
+                  'Your medicine: {value} each',
+                ).replaceAll('{value}', money(mine)),
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
             Text(
               tr(
                 'Compare ingredient, strength, dosage form and release type. Product listings do not confirm stock. Ask a pharmacist before switching.',
@@ -129,12 +232,7 @@ class _BrandChoicesState extends State<_BrandChoices> {
                   'Alternatives are unavailable. Sync the prescription and try again.',
                 ),
               ),
-              TextButton(
-                onPressed: () => setState(
-                  () => data = widget.state.api.request('GET', path),
-                ),
-                child: Text(tr('Try again')),
-              ),
+              TextButton(onPressed: reload, child: Text(tr('Try again'))),
             ],
             if (!m.verified)
               Text(
@@ -162,10 +260,33 @@ class _BrandChoicesState extends State<_BrandChoices> {
                         : Icons.medication_outlined,
                   ),
                   title: Text(tr('${raw['name']} · ${raw['strength']}')),
-                  subtitle: Text(
-                    tr(
-                      "${raw['manufacturer']}\n${raw['ingredients']} · ${raw['form_label'] ?? raw['form']} · ${raw['release']} release",
-                    ),
+                  subtitle: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        "${raw['manufacturer']}\n${raw['ingredients']} · "
+                        "${tr((raw['form_label'] ?? raw['form']) as String)} · "
+                        "${tr(raw['release'] == 'delayed' ? 'Delayed release' : 'Regular release')}",
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        priceLine(raw['id'] as String),
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: cheaper(raw['id'] as String, mine)
+                              ? const Color(0xFF0E7C3A)
+                              : navy,
+                        ),
+                      ),
+                      if (cheaper(raw['id'] as String, mine))
+                        Text(
+                          tr('Cheaper than yours'),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF0E7C3A),
+                          ),
+                        ),
+                    ],
                   ),
                   trailing: FilledButton.tonal(
                     style: medicineActionStyle,
@@ -180,6 +301,12 @@ class _BrandChoicesState extends State<_BrandChoices> {
                     ),
                   ),
                 ),
+              ),
+            if (unreachable.isNotEmpty && !fetching)
+              TextButton.icon(
+                onPressed: () => fetchPrices(root),
+                icon: const Icon(Icons.refresh),
+                label: Text(tr('Check prices again')),
               ),
             if (selected != null)
               TextButton(

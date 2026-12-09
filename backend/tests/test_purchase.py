@@ -471,3 +471,74 @@ def test_partial_affordability_is_visible_without_changing_prescription():
 def test_full_estimate_always_exposes_quantity_comparison():
     p = build_plan([med(quantity=20)], {'q1': quote()}, None, 0, stamp=200)
     assert p['rows'][0]['affordable_units'] == 20
+
+
+def test_combination_strength_matches_in_either_order_and_short_name():
+    from app.discovery import exact_match
+
+    bizoran = {"product_name": "Bizoran 5/20", "strength": "5mg+20mg", "form": "Tablet", "units_per_pack": 15}
+    assert exact_match("Bizoran", "5mg+20mg", "tablet", bizoran)
+    assert exact_match("Bizoran", "20 mg + 5 mg", "tablet", bizoran)
+    assert not exact_match("Bizoran", "5mg+40mg", "tablet", bizoran)
+    napa_extra = {"product_name": "Napa EXTRA", "strength": "65mg+500mg", "form": "Tablet", "units_per_pack": 12}
+    assert exact_match("Napa Extra", "500mg+65mg", "tablet", napa_extra)
+    # A different brand is never accepted as a substitute.
+    assert not exact_match("Napa", "500mg+65mg", "tablet", napa_extra)
+
+
+def test_resolver_reports_unreachable_pages_instead_of_no_match(system):
+    from app.market import MarketConnectionError
+    app, store, c, h, _ = system
+    other = URL.replace('/42/', '/77/')
+    real_quote = app.state.market.quote
+    def flaky(url):
+        if url == other:
+            raise MarketConnectionError('Could not connect to the price source.')
+        found = dict(real_quote(URL))
+        found.update(product_name='Something Else')
+        return found
+    app.state.market.quote = flaky
+    app.state.market.search = lambda query: [{'source_url': URL}, {'source_url': other}]
+    # The unreachable page could have been the product, so this is retryable.
+    assert c.post('/api/market/resolve', headers=h, json={
+        'name': 'Test Brand', 'strength': '500mg', 'form': 'Tablet',
+    }).status_code == 503
+
+
+def test_bangla_brand_names_resolve_to_the_same_sounding_listing(system):
+    app, store, c, h, _ = system
+    queries = []
+    def search(query):
+        queries.append(query)
+        return [{'source_url': URL}]
+    app.state.market.search = search
+    result = c.post('/api/market/resolve', headers=h, json={
+        'name': 'টেস্ট ব্র্যান্ড', 'strength': '৫০০ মিগ্রা', 'form': 'ট্যাবলেট',
+    })
+    assert result.status_code == 200, result.json()
+    assert result.json()['pack_price_minor'] == 1140
+    assert queries[0] == 'টেস্ট ব্র্যান্ড'
+    # A different-sounding brand, or a different strength, is never chosen.
+    for name, strength in (('টেস্ট র‍্যাপিড', '৫০০ মিগ্রা'), ('টেস্ট ব্র্যান্ড', '৬৫০ মিগ্রা')):
+        assert c.post('/api/market/resolve', headers=h, json={
+            'name': name, 'strength': strength, 'form': 'ট্যাবলেট',
+        }).status_code == 409
+
+
+def test_bangla_sound_matching_rejects_similar_brands():
+    from app.bangla_rx import same_brand, strength_key
+    for bangla, listing in (('নাপা', 'Napa'), ('সেকলো', 'Seclo'), ('বিজোরান', 'Bizoran'),
+                            ('এক্সিয়াম', 'Exium'), ('সারজেল', 'Sergel'), ('নাপা এক্সট্রা', 'Napa Extra')):
+        assert same_brand(bangla, listing), (bangla, listing)
+    for bangla, listing in (('নাপা', 'Napa Rapid'), ('নাপা', 'Napa Extra'), ('সেকলো', 'Seclotil'),
+                            ('সেকলো', 'Selomet'), ('মোনাস', 'Montair'), ('এইস', 'Ace')):
+        assert not same_brand(bangla, listing), (bangla, listing)
+    assert strength_key('৫০০ মিগ্রা + ৬৫ মিগ্রা') == strength_key('65mg+500mg')
+
+
+def test_combination_strength_order_does_not_block_the_cart():
+    from app.purchase import compatible
+    m = med(strength='500mg+65mg', product_match_confirmed=True)
+    q = quote(strength='65mg+500mg')
+    assert compatible(m, q)
+    assert not compatible(med(strength='500mg+50mg', product_match_confirmed=True), q)

@@ -20,7 +20,9 @@ Future<String?> updateAllPrices(
   var done = 0;
   for (final med in medicines) {
     if (!c.mounted || s.userId != account || !s.signedIn) return null;
-    progress('Checking ${++done}/${medicines.length} · ${med.name}');
+    progress(
+      'Checking ${digits(++done)}/${digits(medicines.length)} · ${med.name}',
+    );
     try {
       if (med.strength.isEmpty || med.form.isEmpty) {
         throw StateError('Enter the prescribed strength and dosage form.');
@@ -86,7 +88,7 @@ Future<String?> updateAllPrices(
                   ),
                   subtitle: Text(
                     tr(
-                      '${item.quote['strength']} · ${item.quote['form']} · ${money(item.quote['pack_price_minor'] as int)} / ${item.quote['pack_label']}${item.quote['available'] == true ? '' : ' · unavailable'}',
+                      '${item.quote['strength']} · ${item.quote['form']} · ${money(item.quote['pack_price_minor'] as int)} / ${item.quote['pack_label']}${item.quote['available'] == true ? '' : ' · ${tr('Listed unavailable')}'}',
                     ),
                   ),
                   value: confirmed.contains(item.original.id),
@@ -152,5 +154,7 @@ Future<String?> updateAllPrices(
   if (updated > 0) await s.commit();
   return updated == 0
       ? 'No selected prices could be applied.'
-      : '$updated price match${updated == 1 ? '' : 'es'} saved. Other entries were kept.';
+      : tr(
+          'Prices saved for {value} medicines. Other entries were kept.',
+        ).replaceAll('{value}', digits(updated));
 }

@@ -32,6 +32,9 @@ class Api {
             path.startsWith('/assistant/threads/') ||
             path == '/report-chat'
         ? const Duration(minutes: 6)
+        // A first supplier search renders the page in a browser (~1 min).
+        : path == '/market/resolve'
+        ? const Duration(minutes: 3)
         : const Duration(seconds: 60);
     try {
       response = await http.Response.fromStream(

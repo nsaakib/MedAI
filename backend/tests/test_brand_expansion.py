@@ -7,6 +7,8 @@ from app import brand_options as b
  ('Nabuflex','500 mg','tablet'),('Delanix','30 mg','capsule'),
  ('Delanix','30 mg','Enteric-coated capsule'),
  ('Napa 500','500 mg','tablet'),('Zopride 50mg','50 mg','Tab'),
+ ('Seclo','20mg','capsule'),('Fexo','120mg','tablet'),
+ ('Bizoran','5mg+20mg','tablet'),('Bizoran','5/20 mg','Tab'),
 ])
 def test_supported(name,strength,form):
  original,choices=b.options(dict(name=name,strength=strength,form=form,verified=True),b.load_catalog())
@@ -26,7 +28,7 @@ def test_reject(changes):
 
 def test_catalog():
  rows=b.load_catalog()
- assert len(rows)==50 and len({r['id'] for r in rows})==50
+ assert len(rows)==65 and len({r["id"] for r in rows})==65
  for r in rows:
   original, choices=b.options(dict(r,verified=True),rows)
   assert original==r and len(choices)==4,r

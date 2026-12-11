@@ -29,9 +29,18 @@ def main(folder):
     if 'users' in existing and target.execute('SELECT COUNT(*) FROM users').fetchone()[0]:
         sys.exit('The Turso database already has accounts. Nothing was copied.')
     target.execute('PRAGMA foreign_keys=OFF')
+    # Full-text search tables create their own helper tables (x_data, x_idx...);
+    # those are rebuilt by the database itself, so they are not copied.
+    virtual = [n for n, sql in tables if (sql or '').upper().startswith('CREATE VIRTUAL TABLE')]
+    shadow = {f'{v}_{part}' for v in virtual for part in ('data', 'idx', 'content', 'docsize', 'config')}
     for name, sql in tables:
+        if name in shadow:
+            continue
         if name not in existing:
             target.execute(sql)
+            existing.add(name)
+            if name in virtual:
+                existing.update(s for s in shadow if s.startswith(name + '_'))
         cols = [c[1] for c in source.execute(f'PRAGMA table_info("{name}")')]
         rows = source.execute(f'SELECT * FROM "{name}"').fetchall()
         marks = ','.join('?' * len(cols))

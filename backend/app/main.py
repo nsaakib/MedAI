@@ -27,6 +27,7 @@ from .purchase import register_purchase
 from .pharmacies import register_pharmacies
 from .extraction import register_extraction
 from .assistant import register_assistant
+from .doctor_directory import register_doctor_directory, register_doctor_ratings
 from .ocr_pilot_api import register_ocr_pilot
 from .health_statistics import register_statistics
 from .report_chat import register_report_chat
@@ -58,6 +59,16 @@ def create_app(directory=None, key=None, ocr_enabled=None, *, sos_sandbox=False)
         lifespan=lifespan,
     )
     app.state.store = store
+    # The partner portal can be hosted on its own static site (Cloudflare
+    # Pages). Only the exact https origins listed may call the API from a
+    # browser; sign-in uses a bearer token, never cookies.
+    portal_origins = [o.strip().rstrip("/") for o in os.getenv("MEDAI_PORTAL_ORIGINS", "").split(",")
+                      if o.strip().startswith("https://")]
+    if portal_origins:
+        from fastapi.middleware.cors import CORSMiddleware
+        app.add_middleware(CORSMiddleware, allow_origins=portal_origins, allow_credentials=False,
+                           allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+                           allow_headers=["Authorization", "Content-Type"], max_age=600)
     app.state.sos_sandbox = sos_sandbox
     bearer = HTTPBearer(auto_error=False)
     attempts = defaultdict(deque)
@@ -324,7 +335,6 @@ def create_app(directory=None, key=None, ocr_enabled=None, *, sos_sandbox=False)
             "mime": "image/jpeg",
         }
         metadata = with_report_details(metadata)
-        path = store.files / identifier
         with store.db() as db:
             db.execute("BEGIN IMMEDIATE")
             existing = db.execute(
@@ -335,9 +345,7 @@ def create_app(directory=None, key=None, ocr_enabled=None, *, sos_sandbox=False)
                 if old["sha256"] != digest:
                     raise HTTPException(409, "Upload ID already used")
                 return with_report_details(old)
-            temporary = path.with_suffix(".tmp")
-            temporary.write_bytes(store.cipher.encrypt(data))
-            temporary.replace(path)
+            store.save_file(identifier, data, db)
             db.execute(
                 "INSERT INTO documents VALUES(?,?,?,?)",
                 (identifier, user["id"], store.encrypt(metadata), now()),
@@ -425,7 +433,7 @@ def create_app(directory=None, key=None, ocr_enabled=None, *, sos_sandbox=False)
             row, metadata = document_record(db, identifier, user)
             store.audit(db, user["id"], "document.viewed", identifier)
         return Response(
-            store.cipher.decrypt((store.files / row["id"]).read_bytes()),
+            store.load_file(row["id"]),
             media_type="image/jpeg",
         )
 
@@ -594,6 +602,8 @@ def create_app(directory=None, key=None, ocr_enabled=None, *, sos_sandbox=False)
 
     register_report_chat(app, store, auth)
     register_assistant(app, store, auth)
+    register_doctor_directory(app)
+    register_doctor_ratings(app, store, auth)
     register_sos(app, store, auth)
     register_private_profile(app, store, auth)
     register_brand_options(app, store, auth)

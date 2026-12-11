@@ -104,3 +104,6 @@ coverage/
 # Ambulance pilot data, settings and backups (private)
 /backend/pilot-data/
 /backend/pilot-backups/
+
+# Static partner portal built for Cloudflare Pages (generated)
+/backend/portal_site/

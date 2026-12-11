@@ -10,6 +10,8 @@ import time
 from contextlib import contextmanager
 from cryptography.fernet import Fernet
 
+from . import dbcompat
+
 
 def now():
     return int(time.time())
@@ -58,16 +60,26 @@ CREATE TABLE IF NOT EXISTS states(user_id TEXT PRIMARY KEY REFERENCES users(id),
 CREATE TABLE IF NOT EXISTS sync_receipts(user_id TEXT NOT NULL,event_id TEXT NOT NULL,digest TEXT NOT NULL,version INTEGER NOT NULL,PRIMARY KEY(user_id,event_id));
 CREATE TABLE IF NOT EXISTS documents(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id),payload BLOB NOT NULL,created INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS cases(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id),status TEXT NOT NULL,version INTEGER NOT NULL,payload BLOB NOT NULL,created INTEGER NOT NULL,updated INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS files(name TEXT PRIMARY KEY,data BLOB NOT NULL,created INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS audits(id INTEGER PRIMARY KEY AUTOINCREMENT,actor TEXT NOT NULL,action TEXT NOT NULL,target TEXT NOT NULL,created INTEGER NOT NULL);
 """
             )
 
+    @property
+    def remote(self):
+        """True when the data lives in Turso instead of a file on this machine."""
+        return dbcompat.turso_settings() is not None
+
     @contextmanager
     def db(self):
-        db = sqlite3.connect(self.path, timeout=15)
-        db.row_factory = sqlite3.Row
-        db.execute("PRAGMA foreign_keys=ON")
-        db.execute("PRAGMA journal_mode=WAL")
+        if dbcompat.use_libsql():
+            db = dbcompat.connect(self.path)
+            db.execute("PRAGMA foreign_keys=ON")
+        else:
+            db = sqlite3.connect(self.path, timeout=15)
+            db.row_factory = sqlite3.Row
+            db.execute("PRAGMA foreign_keys=ON")
+            db.execute("PRAGMA journal_mode=WAL")
         try:
             yield db
             db.commit()
@@ -76,6 +88,28 @@ CREATE TABLE IF NOT EXISTS audits(id INTEGER PRIMARY KEY AUTOINCREMENT,actor TEX
             raise
         finally:
             db.close()
+
+    # Encrypted files (report photos, avatars) live in the database so a host
+    # with a throwaway disk (Render free) keeps them. Files written to disk by
+    # older versions are still read.
+    def save_file(self, name, data, db=None):
+        blob = self.cipher.encrypt(data)
+        if db is not None:
+            db.execute("INSERT OR REPLACE INTO files VALUES(?,?,?)", (name, blob, now()))
+            return
+        with self.db() as own:
+            own.execute("INSERT OR REPLACE INTO files VALUES(?,?,?)", (name, blob, now()))
+
+    def load_file(self, name):
+        """Decrypted bytes, or raise FileNotFoundError."""
+        with self.db() as db:
+            row = db.execute("SELECT data FROM files WHERE name=?", (name,)).fetchone()
+        if row:
+            return self.cipher.decrypt(row["data"])
+        legacy = self.root / name if "/" in name else self.files / name
+        if legacy.is_file():
+            return self.cipher.decrypt(legacy.read_bytes())
+        raise FileNotFoundError(name)
 
     def encrypt(self, data):
         return self.cipher.encrypt(

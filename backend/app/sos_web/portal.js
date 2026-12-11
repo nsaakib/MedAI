@@ -393,8 +393,12 @@ function showSecret(title, login, secret) {
 }
 
 /* ---------- API ---------- */
+// On Cloudflare Pages the portal is a static site and the API is on another
+// host (Render); the build writes that address into <meta name="medai-api">.
+// Served by the backend itself the meta tag is absent and calls stay same-origin.
+const API_BASE = (document.querySelector('meta[name="medai-api"]')?.content || '').replace(/\/+$/, '');
 async function api(path, method = 'GET', body) {
-  const response = await fetch('/api' + path, {method,
+  const response = await fetch(API_BASE + '/api' + path, {method,
     headers: {'Content-Type': 'application/json', ...(token ? {Authorization: 'Bearer ' + token} : {})},
     body: body === undefined ? undefined : JSON.stringify(body), cache: 'no-store', signal: AbortSignal.timeout(7000)});
   if (response.status === 204) return null;

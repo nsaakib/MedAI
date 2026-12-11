@@ -1294,8 +1294,18 @@ const _moreBangla = <String, String>{
   "Known total + delivery reserve": "জানা মোট ও ডেলিভারি খরচ",
   "Lab report": "ল্যাব রিপোর্ট",
   "Listing source": "তালিকার উৎস",
-  "Live directory unavailable. Showing bundled listings.":
-      "লাইভ তালিকা নেই। অ্যাপের সংরক্ষিত তালিকা দেখানো হচ্ছে।",
+  "Not enough ratings yet": "এখনো যথেষ্ট রেটিং নেই",
+  "{n} ratings": "{n}টি রেটিং",
+  "{n} stars": "{n} তারা",
+  "Rate this doctor": "এই ডাক্তারকে রেটিং দিন",
+  "Sign in to rate this doctor.": "রেটিং দিতে সাইন ইন করুন।",
+  "Your rating was removed.": "আপনার রেটিং মুছে ফেলা হয়েছে।",
+  "Thank you. Your rating was saved.": "ধন্যবাদ। আপনার রেটিং সংরক্ষণ হয়েছে।",
+  "One rating per account. The average shows after {n} people rate.":
+      "প্রতি অ্যাকাউন্টে একটি রেটিং। {n} জন রেটিং দিলে গড় দেখানো হবে।",
+  "Doctor not found in the directory": "তালিকায় এই ডাক্তার পাওয়া যায়নি",
+  "Could not update the doctor list. Showing the last saved list.":
+      "ডাক্তারের তালিকা আপডেট করা যায়নি। শেষ সংরক্ষিত তালিকা দেখানো হচ্ছে।",
   "Location denied.": "অবস্থানের অনুমতি নেই।",
   "Location permission is unavailable. Enable it in settings, or search an area below.":
       "অবস্থানের অনুমতি নেই। সেটিংসে চালু করুন বা নিচে এলাকা লিখুন।",

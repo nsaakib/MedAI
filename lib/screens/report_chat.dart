@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../design.dart';
 import '../models.dart';
 import 'documents_live.dart';
+import '../widgets/answer_text.dart';
 
 class ReportChat extends StatefulWidget {
   const ReportChat({super.key, this.documentId});
@@ -234,14 +235,17 @@ class _ReportChatState extends State<ReportChat> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            tr(text),
-            style: TextStyle(
-              fontSize: 17,
-              height: 1.5,
-              color: user ? Colors.white : navy,
-            ),
-          ),
+          if (user)
+            Text(
+              tr(text),
+              style: const TextStyle(
+                fontSize: 17,
+                height: 1.5,
+                color: Colors.white,
+              ),
+            )
+          else
+            AnswerText(text, fontSize: 17),
           if (!user) ...[
             const SizedBox(height: 6),
             Text(

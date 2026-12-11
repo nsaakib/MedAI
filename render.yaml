@@ -1,0 +1,40 @@
+# Render Blueprint for the Med.ai backend (free plan).
+# Data is kept in Turso, not on Render's disk (the free plan wipes the disk on
+# every restart or deploy). Secrets marked sync: false are typed into the
+# Render dashboard once and never stored in this repository.
+services:
+  - type: web
+    name: medai-api
+    runtime: docker
+    plan: free
+    region: singapore
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    autoDeploy: false
+    envVars:
+      # Keep a private copy of this key: without it the saved data cannot be read.
+      - key: MEDAI_ENCRYPTION_KEY
+        sync: false
+      - key: MEDAI_TURSO_URL          # libsql://<database>-<org>.turso.io
+        sync: false
+      - key: MEDAI_TURSO_TOKEN
+        sync: false
+      - key: MEDAI_DATA_DIR
+        value: /tmp/medai
+      - key: MEDAI_AI_PROVIDER
+        value: groq
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GROQ_MODEL
+        value: openai/gpt-oss-20b
+      - key: MEDAI_OCR_ENABLED
+        value: "true"
+      # Ambulance dispatch: the backend's own https address, and the
+      # Cloudflare Pages address of the partner portal.
+      - key: MEDAI_SOS_ENABLED
+        value: "1"
+      - key: MEDAI_SOS_PUBLIC_BASE_URL
+        sync: false
+      - key: MEDAI_PORTAL_ORIGINS
+        sync: false

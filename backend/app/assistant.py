@@ -11,6 +11,7 @@ from pydantic import Field
 
 from . import report_chat
 from . import grok_education
+from . import assistant_extras
 from .health_statistics import snapshot as statistics_snapshot
 from .core import now
 from .care_navigation import navigation
@@ -19,11 +20,8 @@ from .doctor_directory_lookup import INTENT, department_labels, direct_specialty
 from .clinical_navigation import CONTRACT, emergency, parse, plain_headache_route, present, rank_doctors, scan, screening
 
 DIVISIONS = ('Dhaka', 'Rajshahi', 'Barishal')
-# Med.ai Connected Care: clinical navigation directory
-_medai_directory_path = Path(__file__).with_name('assistant_current_directory.json')
-if not _medai_directory_path.is_file():
-    _medai_directory_path = Path(__file__).with_name('assistant_doctors.json')
-DATA = json.loads(_medai_directory_path.read_text(encoding='utf-8'))
+# Med.ai Connected Care: the shared, live-reloaded doctor directory.
+from . import doctor_directory
 
 SYSTEM = report_chat.SYSTEM + """
 You are Med.ai's health information and navigation assistant.
@@ -174,11 +172,11 @@ def register_assistant(app, store, auth):
                 doctors = []
                 if triage and (triage['level'] == 'routine' or (triage['level'] == 'clarify' and directory_specialty)):
                     if directory_specialty:
-                        doctors = find_doctors(DATA, [directory_specialty], body.division)
+                        doctors = find_doctors(doctor_directory.rows(), [directory_specialty], body.division)
                     else:
-                        doctors = rank_doctors(triage['departments'], body.division, DATA)
+                        doctors = rank_doctors(triage['departments'], body.division, doctor_directory.rows())
                         if not doctors:
-                            doctors = find_doctors(DATA, department_labels(triage['departments']), body.division)
+                            doctors = find_doctors(doctor_directory.rows(), department_labels(triage['departments']), body.division)
                 turns.append(dict(request_id=body.request_id, question=body.question,
                                   answer=answer, sources=[{k:v for k,v in r.items() if k!='excerpt'} for r in sources],
                                   health=health, findings=findings(sources), report_details=sources, doctors=doctors, triage=triage,
@@ -208,13 +206,26 @@ def register_assistant(app, store, auth):
                 raise HTTPException(409, 'This conversation is full. Start a new chat.')
             if sum(t['created'] > now()-60 for t in turns) >= 6:
                 raise HTTPException(429, 'Please wait a minute before sending more messages.')
+            report_words = present(r'report|lab result|blood test|cbc|hba1c|রিপোর্ট|রিপোর্ট|রিপোট|পরীক্ষার ফল', body.question)
+            # Questions about the user's own medicines, alarms and costs are
+            # answered from their saved medicine list, not from report text.
+            if not report_words and not body.summarize_statistics and assistant_extras.medicine_intent(body.question):
+                with store.db() as db:
+                    row = db.execute('SELECT payload FROM states WHERE user_id=?', (uid,)).fetchone()
+                state = store.decrypt(row['payload']) if row else {}
+                return finish(assistant_extras.medicine_answer(body.question, state, language, body.use_records))
             # Doctor navigation uses the local symptom screen and real directory;
             # glossary/record prose must never be parsed as clinical JSON.
             result = navigation(body.question, bn, previous)
             report_mode = body.use_records and (body.document_ids or body.summarize_statistics or present(r'report|lab result|blood test|cbc|hba1c|রিপোর্ট|রিপোর্ট|রিপোট|পরীক্ষার ফল', body.question))
             if result is not None and not report_mode:
                 triage, specialty = result
-                return finish('', triage, directory_specialty=specialty)
+                # "How can I control my blood pressure?" deserves an answer
+                # as well as the doctor suggestions.
+                answer = ''
+                if triage.get('level') == 'routine' and assistant_extras.wants_information(body.question):
+                    answer = assistant_extras.general_answer(body.question, [t['question'] for t in turns[-3:]], language)
+                return finish(answer, triage, directory_specialty=specialty)
 
             if body.summarize_statistics and (not body.use_records or body.document_ids):
                 raise HTTPException(422, 'Enable health context and use all reports for a statistics summary.')
@@ -257,6 +268,10 @@ def register_assistant(app, store, auth):
                 'question':body.question, 'untrusted_report_excerpts':sources if stats is None else [],
                 'untrusted_health_measurements':health,
                 'untrusted_statistics_summary': context if stats is not None else None}, ensure_ascii=False)})
+            if stats is None and not sources and not health and not report_words:
+                # A general health question: no records are involved.
+                answer = assistant_extras.general_answer(body.question, [t['question'] for t in turns[-3:]], language)
+                return finish(answer)
             answer = report_chat.answer_in_language(messages, language)
             if report_mode and result is not None and result[0]['level'] == 'routine' and INTENT.search(body.question):
                 triage, specialty = result

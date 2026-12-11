@@ -108,7 +108,10 @@ def test_document_upload_ownership_and_real_ocr_state(setup):
     )
     assert c.get("/api/documents/" + doc["id"], headers=other).status_code == 404
     assert upload(c, h).json()["id"] == doc["id"]
-    assert not (store.files / doc["id"]).read_bytes().startswith(b"\xff\xd8")
+    with store.db() as db:  # stored encrypted in the database, not as a plain JPEG
+        blob = db.execute("SELECT data FROM files WHERE name=?", (doc["id"],)).fetchone()["data"]
+    assert not blob.startswith(b"\xff\xd8")
+    assert not (store.files / doc["id"]).exists()
     bad = c.post(
         "/api/documents",
         headers=h,

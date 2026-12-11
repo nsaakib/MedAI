@@ -291,7 +291,9 @@ def test_avatar_resize_encrypted_and_publication_gate(docs):
     assert private.status_code == 200
     im = Image.open(io.BytesIO(private.content))
     assert im.size == (256, 256)
-    assert (app.state.store.root / "docs_avatars" / id).read_bytes() != private.content
+    with app.state.store.db() as db:
+        blob = db.execute("SELECT data FROM files WHERE name=?", ("docs_avatars/" + id,)).fetchone()["data"]
+    assert blob != private.content
     publish(c, h)
     assert c.get("/docs/team/" + id).status_code == 404
     d = c.get("/api/docs/admin", headers=h).json()

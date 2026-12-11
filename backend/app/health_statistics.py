@@ -147,7 +147,7 @@ def register_statistics(app, store, auth):
         try:
             with tempfile.TemporaryDirectory() as tmp:
                 source = Path(tmp) / 'report.jpg'
-                source.write_bytes(store.cipher.decrypt((store.files / identifier).read_bytes()))
+                source.write_bytes(store.load_file(identifier))
                 language = item.get('language', 'eng')
                 if language not in ('eng','ben','eng+ben'):
                     language = 'eng'

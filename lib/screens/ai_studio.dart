@@ -13,6 +13,7 @@ import '../design.dart';
 import '../models.dart';
 import 'health_dashboard.dart';
 import 'documents_live.dart';
+import '../widgets/answer_text.dart';
 
 List<Map<String, dynamic>> _rows(Object? data) => (data as List? ?? const [])
     .map((e) => Map<String, dynamic>.from(e as Map))
@@ -102,9 +103,9 @@ class _AiStudioState extends State<AiStudio> {
       return;
     }
     final bn = turn['language'] == 'bn';
-    final text = (turn['answer'] as String? ?? '')
-        .replaceAll(RegExp(r'[*#_`>|]'), ' ')
-        .trim();
+    final text = answerForSpeech(
+      turn['answer'] as String? ?? '',
+    ).replaceAll(RegExp(r'[*#_`>|]'), ' ').trim();
     if (text.isEmpty) return;
     setState(() => speaking = turn);
     bool? ok;
@@ -261,7 +262,14 @@ class _AiStudioState extends State<AiStudio> {
       if (RegExp(
         r'report|lab result|blood test|cbc|hba1c|রিপোর্ট|রিপোর্ট|রিপোট|পরীক্ষার ফল',
         caseSensitive: false,
-      ).hasMatch(question)) {
+      ).hasMatch(question) ||
+          // "My medicines / what will it cost" is answered from the saved list.
+          RegExp(
+            r'\b(my|amar)\b.*\b(medicine|medication|tablet|dose|oshudh|osudh)|'
+            r'আমার.*(ওষুধ|ঔষধ|ওষুধ|ট্যাবলেট|ডোজ)|'
+            r'\b(price|cost|budget|khoroch)\b|দাম|খরচ|বাজেট',
+            caseSensitive: false,
+          ).hasMatch(question)) {
         setState(() => useRecords = true);
       }
       if (!await approve() || !active(epoch)) return;
@@ -830,7 +838,6 @@ class _AiStudioState extends State<AiStudio> {
     final sources = _rows(turn['sources']);
     final health = _rows(turn['health']);
     final answer = turn['answer'] as String? ?? '';
-    final lines = answer.isEmpty ? <String>[] : answer.split('\n');
     final speakingThis = identical(speaking, turn);
     return _assistantBox(
       Column(
@@ -838,8 +845,7 @@ class _AiStudioState extends State<AiStudio> {
         children: [
           if (triage.isNotEmpty && triage['level'] != 'general')
             _triageCard(triage, bn),
-          for (final line in lines)
-            if (line.trim().isEmpty) gap(7) else _answerLine(line),
+          if (answer.trim().isNotEmpty) AnswerText(answer),
           if (_rows(turn['findings']).isNotEmpty) ...[
             gap(10),
             Text(
@@ -1225,22 +1231,4 @@ class _AiStudioState extends State<AiStudio> {
     );
   }
 
-  Widget _answerLine(String line) {
-    final heading = RegExp(r'^#{1,4}\s+').hasMatch(line);
-    return Padding(
-      padding: EdgeInsets.only(top: heading ? 9 : 1, bottom: heading ? 5 : 1),
-      child: SelectableText(
-        line
-            .replaceFirst(RegExp(r'^#{1,4}\s+'), '')
-            .replaceAll('**', '')
-            .replaceFirst(RegExp(r'^[-*]\s+'), '• '),
-        style: TextStyle(
-          fontSize: heading ? 18 : 16.5,
-          height: 1.5,
-          fontWeight: heading ? FontWeight.w700 : FontWeight.normal,
-          color: navy,
-        ),
-      ),
-    );
-  }
 }

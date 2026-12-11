@@ -1,8 +1,8 @@
+import json
 import math
-import re
-import time
 import threading
-import httpx
+from pathlib import Path
+
 from fastapi import Depends, HTTPException
 from pydantic import Field
 from .schemas import Strict
@@ -23,84 +23,61 @@ def distance(a, b, c, d):
     return round(6371000 * 2 * math.atan2(math.sqrt(h), math.sqrt(max(0, 1 - h))))
 
 
-def normalize(data, lat, lon):
+DATA = Path(__file__).with_name("pharmacies_bd.json")
+_loaded = {"key": None, "rows": [], "built": None}
+_lock = threading.Lock()
+
+
+def load():
+    """Bundled pharmacy list built from the OpenStreetMap Bangladesh extract
+    (tools/build_pharmacies.py). Reloaded if the file is replaced."""
+    stat = DATA.stat()
+    key = (stat.st_mtime_ns, stat.st_size)
+    with _lock:
+        if _loaded["key"] != key:
+            data = json.loads(DATA.read_text(encoding="utf-8"))
+            _loaded.update(key=key, rows=data["pharmacies"], built=data.get("built"))
+        return _loaded["rows"]
+
+
+def search(rows, lat, lon, radius_m):
+    # Cheap box filter first (1 degree latitude ~ 111 km), then exact distance.
+    dlat = radius_m / 111000 + 0.001
+    dlon = radius_m / (111000 * max(0.2, math.cos(math.radians(lat)))) + 0.001
     items = []
-    for e in data.get("elements", [])[:2000]:
-        tags = e.get("tags", {})
-        point = e.get("center", e)
-        if (
-            tags.get("amenity") != "pharmacy"
-            or "lat" not in point
-            or "lon" not in point
-        ):
+    for r in rows:
+        if abs(r["lat"] - lat) > dlat or abs(r["lon"] - lon) > dlon:
             continue
-        if not (-90 <= point["lat"] <= 90 and -180 <= point["lon"] <= 180):
+        d = distance(lat, lon, r["lat"], r["lon"])
+        if d > radius_m:
             continue
-        phone = tags.get("contact:phone") or tags.get("phone")
-        if phone and not re.fullmatch(r"[+0-9 ()-]{5,40}", phone):
-            phone = None
-        items.append(
-            {
-                "id": f"{e['type']}/{e['id']}",
-                "name": tags.get("name")
-                or tags.get("name:en")
-                or "Pharmacy (name not mapped)",
-                "latitude": point["lat"],
-                "longitude": point["lon"],
-                "distance_m": distance(lat, lon, point["lat"], point["lon"]),
-                "address": ", ".join(
-                    tags[k]
-                    for k in [
-                        "addr:housenumber",
-                        "addr:street",
-                        "addr:suburb",
-                        "addr:city",
-                    ]
-                    if tags.get(k)
-                ),
-                "opening_hours": tags.get("opening_hours"),
-                "phone": phone,
-                "osm_url": f"https://www.openstreetmap.org/{e['type']}/{e['id']}",
-            }
-        )
+        kind, ident = r["id"].split("/", 1)
+        items.append({
+            "id": r["id"],
+            "name": r.get("name") or r.get("name_bn") or "Pharmacy (name not mapped)",
+            "latitude": r["lat"],
+            "longitude": r["lon"],
+            "distance_m": d,
+            "address": r.get("address", ""),
+            "opening_hours": r.get("hours"),
+            "phone": r.get("phone"),
+            "osm_url": f"https://www.openstreetmap.org/{kind}/{ident}",
+        })
     return sorted(items, key=lambda i: i["distance_m"])[:50]
 
 
 def register_pharmacies(app, auth):
-    cache, lock = {}, threading.Lock()
-
     @app.post("/api/pharmacies/nearby")
     def nearby(body: Nearby, user=Depends(auth)):
         # Coordinates are intentionally not stored in patient records or audit events.
-        key = (round(body.latitude, 3), round(body.longitude, 3), body.radius_m)
-        with lock:
-            entry = cache.get(key)
-        data = entry[1] if entry and time.time() - entry[0] < 900 else None
-        if data is None:
-            query = f'[out:json][timeout:15];nwr["amenity"="pharmacy"](around:{body.radius_m + 150},{key[0]},{key[1]});out center tags;'
-            try:
-                with httpx.Client(
-                    timeout=20,
-                    headers={"User-Agent": "MedAI/0.3 nearby-pharmacy lookup"},
-                ) as c:
-                    r = c.post(
-                        "https://overpass-api.de/api/interpreter", data={"data": query}
-                    )
-                    r.raise_for_status()
-                    if len(r.content) > 2000000:
-                        raise ValueError()
-                    data = r.json()
-            except (httpx.HTTPError, ValueError):
-                raise HTTPException(
-                    503, "Map search is unavailable. Try again or open Google Maps."
-                )
-            with lock:
-                if len(cache) >= 100:
-                    cache.clear()
-                cache[key] = (time.time(), data)
+        try:
+            rows = load()
+        except (OSError, ValueError, KeyError):
+            raise HTTPException(503, "Map search is unavailable. Try again or open Google Maps.")
         return {
-            "items": [i for i in normalize(data, body.latitude, body.longitude) if i["distance_m"] <= body.radius_m],
+            "items": search(rows, body.latitude, body.longitude, body.radius_m),
             "source": "OpenStreetMap contributors",
+            "map_date": _loaded["built"],
             "radius_m": body.radius_m,
             "message": "Mapped locations, not medicine stock or pharmacist verification. Call before travelling.",
         }

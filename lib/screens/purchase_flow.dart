@@ -450,6 +450,19 @@ class _PurchaseFlowLiveState extends State<PurchaseFlowLive> {
         icon: const Icon(Icons.refresh),
         label: Text(tr('Update prices from Arogga')),
       ),
+      gap(8),
+      // The budget calculator: enter an amount, see what fits.
+      ActionButton(
+        tr('Set My Budget'),
+        icon: Icons.account_balance_wallet_outlined,
+        onTap: () => go(c, 'budget'),
+      ),
+      gap(12),
+      ActionButton(
+        tr('View Total'),
+        icon: Icons.receipt_long_outlined,
+        onTap: () => go(c, 'total-cost'),
+      ),
     ];
   }
 

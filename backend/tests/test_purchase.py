@@ -7,7 +7,7 @@ from PIL import Image
 from app.main import create_app
 from app.market import parse_product, product_url, MarketUnavailable, parse_search
 from app.purchase import build_plan
-from app.pharmacies import normalize
+from app.pharmacies import search
 
 URL = "https://www.arogga.com/product/42/test-brand-tablet-500mg"
 
@@ -267,36 +267,20 @@ def test_ocr_not_configured_is_honest_and_adapter_contract_requires_review(syste
     assert c.post(f"/api/documents/{id}/extract", headers=h).status_code == 503
 
 
-def test_pharmacy_data_is_tagged_locations_and_distance_sorted():
-    data = {
-        "elements": [
-            {
-                "type": "node",
-                "id": 1,
-                "lat": 23.8,
-                "lon": 90.4,
-                "tags": {"amenity": "pharmacy", "name": "Mapped test pharmacy"},
-            },
-            {
-                "type": "way",
-                "id": 2,
-                "center": {"lat": 23.81, "lon": 90.4},
-                "tags": {"amenity": "pharmacy"},
-            },
-            {
-                "type": "node",
-                "id": 3,
-                "lat": 23.8,
-                "lon": 90.4,
-                "tags": {"amenity": "cafe"},
-            },
-        ]
-    }
-    items = normalize(data, 23.8, 90.4)
-    assert (
-        len(items) == 2 and items[0]["distance_m"] == 0 and items[1]["distance_m"] > 0
-    )
+def test_pharmacy_search_is_local_within_radius_and_distance_sorted():
+    rows = [
+        {"id": "node/1", "lat": 23.8, "lon": 90.4, "name": "Mapped test pharmacy"},
+        {"id": "way/2", "lat": 23.81, "lon": 90.4},                  # ~1.1 km north
+        {"id": "node/3", "lat": 23.84, "lon": 90.4, "name": "Far"},  # ~4.4 km
+        {"id": "node/4", "lat": 24.37, "lon": 88.6, "name": "Rajshahi"},
+    ]
+    items = search(rows, 23.8, 90.4, 3000)
+    assert [i["id"] for i in items] == ["node/1", "way/2"]
+    assert items[0]["distance_m"] == 0 and 1000 < items[1]["distance_m"] < 1200
+    assert items[1]["name"] == "Pharmacy (name not mapped)"
+    assert items[0]["osm_url"] == "https://www.openstreetmap.org/node/1"
     assert items[0]["opening_hours"] is None and "stock" not in items[0]
+    assert [i["id"] for i in search(rows, 23.8, 90.4, 5000)] == ["node/1", "way/2", "node/3"]
 
 
 def test_purchase_metadata_not_leaked_to_clinician_snapshot(system):

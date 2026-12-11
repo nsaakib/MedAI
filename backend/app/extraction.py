@@ -137,7 +137,7 @@ def register_extraction(app, store, auth):
                 422, "Choose a prescription image for medicine extraction."
             )
         try:
-            image = store.cipher.decrypt((store.files / identifier).read_bytes())
+            image = store.load_file(identifier)
         except (OSError, ValueError):
             raise HTTPException(503, "The saved image is unavailable. Try taking another photo.")
         language = metadata.get("language", "eng")

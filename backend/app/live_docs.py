@@ -792,9 +792,7 @@ def register_live_docs(app, store, auth):
         except (OSError, UnidentifiedImageError, Image.DecompressionBombError):
             raise HTTPException(415, "Choose a valid JPG or PNG team image.") from None
         identifier = uid()
-        folder = store.root / "docs_avatars"
-        folder.mkdir(exist_ok=True)
-        (folder / identifier).write_bytes(store.cipher.encrypt(out.getvalue()))
+        store.save_file("docs_avatars/" + identifier, out.getvalue())
         with store.db() as db:
             store.audit(db, user["id"], "docs.avatar_uploaded", identifier)
         return {"id": identifier, "width": 256, "height": 256}
@@ -802,12 +800,11 @@ def register_live_docs(app, store, auth):
     def image(identifier):
         if not re.fullmatch(r"[a-f0-9]{32}", identifier):
             raise HTTPException(404)
-        path = store.root / "docs_avatars" / identifier
-        if not path.is_file():
+        try:
+            data = store.load_file("docs_avatars/" + identifier)
+        except FileNotFoundError:
             raise HTTPException(404)
-        return Response(
-            store.cipher.decrypt(path.read_bytes()), media_type="image/jpeg"
-        )
+        return Response(data, media_type="image/jpeg")
 
     @app.get("/docs/team/{identifier}", include_in_schema=False)
     def public_avatar(identifier: str):

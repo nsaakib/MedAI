@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../design.dart';
+import '../models.dart';
 import '../services/doctors_directory.dart';
 
 const _secondary = ink2;
@@ -22,6 +23,20 @@ class _DoctorsLiveState extends State<DoctorsLive> {
   String? division, specialty;
   bool unavailable = false;
   bool refreshFailed = false;
+  Map<String, DoctorRating> ratings = {};
+  bool ratingsAsked = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (ratingsAsked) return;
+    ratingsAsked = true;
+    DoctorRatings.all(Scope.of(context).api)
+        .then((r) {
+          if (mounted) setState(() => ratings = r);
+        })
+        .catchError((_) {});
+  }
 
   @override
   void initState() {
@@ -237,7 +252,7 @@ class _DoctorsLiveState extends State<DoctorsLive> {
           ),
           if (refreshFailed && listings != null)
             const _Detail(
-              'Live directory unavailable. Showing bundled listings.',
+              'Could not update the doctor list. Showing the last saved list.',
             ),
           if (listings == null && !unavailable)
             const Center(child: CircularProgressIndicator())
@@ -279,6 +294,8 @@ class _DoctorsLiveState extends State<DoctorsLive> {
                             '${doctor.specialty} · ${doctor.hospital}',
                             maxLines: 2,
                           ),
+                          if (ratings[doctor.id] case final r? when r.count > 0)
+                            _RatingLine(r),
                           Text(
                             tr(
                               doctor.hours.isEmpty
@@ -410,6 +427,7 @@ class DoctorProfileLive extends StatelessWidget {
         ),
         gap(12),
         _chamber(doctor),
+        _RateDoctor(doctor),
         _section('About the doctor', [
           doctor.field('designation'),
           doctor.field('qualifications'),
@@ -620,19 +638,25 @@ class _Portrait extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final url = doctor.url('profile_image_url');
-    const illustrations = ['1c241', 'a7274', '03013'];
-    final illustration =
-        illustrations[doctor.id.codeUnits.fold<int>(
-              0,
-              (sum, unit) => sum + unit,
-            ) %
-            illustrations.length];
-    final fallback = Image.asset(
-      'assets/doctor_illustration_$illustration.png',
-      fit: BoxFit.cover,
-      alignment: const Alignment(0, -.55),
-      semanticLabel: 'Illustration, not a photo of this doctor',
-    );
+    // The directory has no photo for most doctors. A face is only drawn when
+    // the record says the doctor's gender; otherwise initials, so a male
+    // doctor is never shown with a female illustration (or the reverse).
+    final illustration = switch (doctor.gender) {
+      'male' => '1c241',
+      'female' =>
+        doctor.id.codeUnits.fold<int>(0, (a, b) => a + b).isEven
+            ? 'a7274'
+            : '03013',
+      _ => null,
+    };
+    final Widget fallback = illustration == null
+        ? _Initials(doctor, size: height)
+        : Image.asset(
+            'assets/doctor_illustration_$illustration.png',
+            fit: BoxFit.cover,
+            alignment: const Alignment(0, -.55),
+            semanticLabel: 'Illustration, not a photo of this doctor',
+          );
     return ClipRRect(
       borderRadius: BorderRadius.circular(height <= 64 ? 12 : 18),
       child: Container(
@@ -654,6 +678,39 @@ class _Portrait extends StatelessWidget {
   }
 }
 
+class _Initials extends StatelessWidget {
+  const _Initials(this.doctor, {required this.size});
+  final DoctorListing doctor;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    const palettes = [
+      [Color(0xFFDCE7FF), Color(0xFF176BFF)],
+      [Color(0xFFE6E0FF), Color(0xFF6848FF)],
+      [Color(0xFFD9F7EB), Color(0xFF0F8A6A)],
+      [Color(0xFFFFEED5), Color(0xFFB45309)],
+    ];
+    final p =
+        palettes[doctor.id.codeUnits.fold<int>(0, (a, b) => a + b) %
+            palettes.length];
+    return Container(
+      color: p[0],
+      alignment: Alignment.center,
+      child: Text(
+        doctor.initials,
+        semanticsLabel: doctor.name,
+        style: TextStyle(
+          fontSize: size * .36,
+          fontWeight: FontWeight.w800,
+          color: p[1],
+          letterSpacing: 1,
+        ),
+      ),
+    );
+  }
+}
+
 Future<void> _open(BuildContext context, Uri uri) async {
   try {
     if (await launchUrl(uri, mode: LaunchMode.externalApplication)) return;
@@ -670,6 +727,163 @@ Future<void> _open(BuildContext context, Uri uri) async {
                 : 'Could not open the clinic link.',
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _RatingLine extends StatelessWidget {
+  const _RatingLine(this.rating);
+  final DoctorRating rating;
+
+  @override
+  Widget build(BuildContext context) {
+    final avg = rating.average;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(
+        children: [
+          const Icon(Icons.star_rounded, color: Color(0xFFE8A200), size: 20),
+          const SizedBox(width: 4),
+          Flexible(
+            child: Text(
+              avg == null
+                  ? tr('Not enough ratings yet')
+                  : '${avg.toStringAsFixed(1)} · ${tr('{n} ratings').replaceAll('{n}', '${rating.count}')}',
+              style: const TextStyle(
+                color: navy,
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Lets a signed-in patient give 1-5 stars. One rating per account; tapping
+/// the same star again removes it.
+class _RateDoctor extends StatefulWidget {
+  const _RateDoctor(this.doctor);
+  final DoctorListing doctor;
+
+  @override
+  State<_RateDoctor> createState() => _RateDoctorState();
+}
+
+class _RateDoctorState extends State<_RateDoctor> {
+  int mine = 0;
+  DoctorRating? summary;
+  bool busy = false, asked = false;
+  String? note;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (asked) return;
+    asked = true;
+    final api = Scope.of(context).api;
+    final id = widget.doctor.id;
+    DoctorRatings.all(api)
+        .then((all) {
+          if (mounted) setState(() => summary = all[id]);
+        })
+        .catchError((_) {});
+    if (api.token != null) {
+      DoctorRatings.mine(api, id)
+          .then((v) {
+            if (mounted) setState(() => mine = v);
+          })
+          .catchError((_) {});
+    }
+  }
+
+  Future<void> rate(int stars) async {
+    final api = Scope.of(context).api;
+    if (api.token == null) {
+      setState(() => note = tr('Sign in to rate this doctor.'));
+      return;
+    }
+    final value = stars == mine ? 0 : stars;
+    setState(() {
+      busy = true;
+      note = null;
+    });
+    try {
+      final r = await DoctorRatings.rate(api, widget.doctor.id, value);
+      if (!mounted) return;
+      setState(() {
+        mine = value;
+        summary = r;
+        note = value == 0
+            ? tr('Your rating was removed.')
+            : tr('Thank you. Your rating was saved.');
+      });
+    } catch (e) {
+      if (mounted) setState(() => note = tr('$e'));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = summary;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF8E6),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFF1D58A)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            tr('Rate this doctor'),
+            style: const TextStyle(
+              color: navy,
+              fontSize: 19,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          if (s != null && s.count > 0) _RatingLine(s),
+          Row(
+            children: [
+              for (var i = 1; i <= 5; i++)
+                Semantics(
+                  button: true,
+                  selected: i <= mine,
+                  label: tr('{n} stars').replaceAll('{n}', '$i'),
+                  child: IconButton(
+                    iconSize: 40,
+                    padding: const EdgeInsets.all(2),
+                    constraints: const BoxConstraints(
+                      minWidth: 48,
+                      minHeight: 48,
+                    ),
+                    onPressed: busy ? null : () => rate(i),
+                    icon: Icon(
+                      i <= mine
+                          ? Icons.star_rounded
+                          : Icons.star_outline_rounded,
+                      color: const Color(0xFFE8A200),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          Text(
+            note ??
+                tr(
+                  'One rating per account. The average shows after {n} people rate.',
+                ).replaceAll('{n}', '${DoctorRatings.minimum}'),
+            style: const TextStyle(color: _secondary, fontSize: 15),
+          ),
+        ],
       ),
     );
   }

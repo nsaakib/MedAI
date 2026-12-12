@@ -11,7 +11,7 @@ services:
     rootDir: backend
     dockerfilePath: ./Dockerfile
     healthCheckPath: /health
-    autoDeploy: false
+    autoDeploy: true   # every push to this branch deploys
     envVars:
       # Keep a private copy of this key: without it the saved data cannot be read.
       - key: MEDAI_ENCRYPTION_KEY

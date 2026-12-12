@@ -30,4 +30,14 @@ void main() {
     expect(quantityFormKey('ট্যাবলেট'), quantityFormKey('Tablet'));
     expect(quantityFormKey('ক্যাপসুল'), quantityFormKey('capsules'));
   });
+
+  test('strength written without a unit matches only the same mg numbers', () {
+    expect(sameStrength('50/500', '500mg+50mg'), isTrue);
+    expect(sameStrength('৫০০', '500mg'), isTrue);
+    expect(sameStrength('50/850', '500mg+50mg'), isFalse);
+    expect(sameStrength('500', '500mcg'), isFalse);
+    expect(sameStrength('40000', '40000IU'), isFalse);
+    expect(sameStrength('40,000 IU', '40000IU'), isTrue);
+    expect(sameStrength('500mg', '650mg'), isFalse);
+  });
 }

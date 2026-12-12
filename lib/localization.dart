@@ -1840,6 +1840,20 @@ const _redesignBangla = <String, String>{
   "Name not found in the medicine list. Check it against the photo.":
       "ওষুধের তালিকায় এই নাম পাওয়া যায়নি। ছবির সঙ্গে মিলিয়ে নিন।",
   "Check this": "মিলিয়ে নিন",
+  "No unique exact product match. Check the prescribed brand, strength including its unit, and dosage form. No substitute was chosen.":
+      "হুবহু একই ওষুধ পাওয়া যায়নি। নাম, শক্তি (mg সহ) আর ধরন প্রেসক্রিপশনের সঙ্গে মিলিয়ে দেখুন। অন্য কোনো ওষুধ বসানো হয়নি।",
+  "Strength or dosage form is missing from this product listing.":
+      "দোকানের তালিকায় এই ওষুধের শক্তি বা ধরন লেখা নেই, তাই দাম মেলানো গেল না। দাম নিজে লিখুন।",
+  "Could not connect to the price source. Try again or enter a price manually.":
+      "দামের উৎসের সঙ্গে যোগাযোগ হলো না। আবার চেষ্টা করুন বা দাম নিজে লিখুন।",
+  "Product data is unavailable or the supplier page changed. Open the source and enter a price manually.":
+      "ওষুধের তথ্য পাওয়া যায়নি। দোকানের পাতা খুলে দাম নিজে লিখুন।",
+  "The individual quantity unit is unclear. Use a manually verified price.":
+      "প্রতিটির একক পরিষ্কার নয়। নিজে যাচাই করে দাম লিখুন।",
+  "The sales-pack size is unclear. Automatic price calculation is unavailable for this listing.":
+      "প্যাকে কয়টি আছে বোঝা যাচ্ছে না, তাই এই ওষুধের দাম নিজে হিসাব করা যাচ্ছে না।",
+  "Automatic supplier search is unavailable. Check the server browser installation or retry later.":
+      "এখন দোকানে খোঁজা যাচ্ছে না। একটু পরে আবার চেষ্টা করুন।",
   "AI often gets how many times a day and how many days wrong. Check the yellow fields against the photo.":
       "দিনে কয়বার আর কতদিন, এই দুটো AI প্রায়ই ভুল পড়ে। হলুদ ঘরগুলো ছবির সঙ্গে মিলিয়ে নিন।",
 };

@@ -229,10 +229,16 @@ class MarketClient:
     def search(self, query):
         url = BASE + "/search?" + urlencode({"_search": query, "_product_type": "medicine"})
         items = parse_search(self.get(url))
-        if not items:
-            from .discovery import rendered_search
-            items = rendered_search(url)
-        return items
+        if items:
+            return items
+        # The search page is drawn by JavaScript. The public product list
+        # needs no browser, so it works on a small server too; the headless
+        # browser is only a last resort where the list cannot be loaded.
+        from . import arogga_index
+        if arogga_index.available():
+            return arogga_index.search(query)
+        from .discovery import rendered_search
+        return rendered_search(url)
 
     def quote(self, url):
         url = product_url(url)

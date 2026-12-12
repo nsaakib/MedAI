@@ -81,7 +81,7 @@ class _PriceLookupLiveState extends State<PriceLookupLive> {
       );
     final matching =
         quote != null &&
-        strengthKey(med.strength) == strengthKey(quote!['strength']) &&
+        sameStrength(med.strength, quote!['strength'] as String) &&
         quantityFormKey(med.form) == quantityFormKey(quote!['form']);
     return AppFrame(
       back: true,

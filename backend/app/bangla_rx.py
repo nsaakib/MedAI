@@ -34,6 +34,7 @@ def has_bangla(text):
 def ascii_units(text):
     """Bangla digits and unit words in English: "৫০০ মিগ্রা" -> "500 mg"."""
     text = (text or "").translate(_DIGITS)
+    text = re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", text)  # 40,000 IU -> 40000 IU
     for word, unit in _UNITS:
         text = re.sub(r"(?<=\d)\s*" + re.escape(word), unit, text)
         text = re.sub(r"(?<![ঀ-৿])" + re.escape(word) + r"(?![ঀ-৿])", unit, text)

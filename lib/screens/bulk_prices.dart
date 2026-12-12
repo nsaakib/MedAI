@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../design.dart';
 import '../models.dart';
+import '../services/api.dart';
 import '../services/purchase_math.dart';
 
 Future<String?> updateAllPrices(
@@ -33,7 +34,7 @@ Future<String?> updateAllPrices(
         'form': med.form,
       });
       final q = Map<String, dynamic>.from(response as Map);
-      if (strengthKey(med.strength) != strengthKey(q['strength'] as String) ||
+      if (!sameStrength(med.strength, q['strength'] as String) ||
           quantityFormKey(med.form) != quantityFormKey(q['form'] as String) ||
           quantityFormKey(med.form) !=
               quantityFormKey(q['base_unit'] as String)) {
@@ -41,7 +42,13 @@ Future<String?> updateAllPrices(
       }
       found.add((original: med, quote: q));
     } catch (e) {
-      issues.add('${med.name}: $e');
+      // A readable reason, translated; never "Bad state: ..." or a raw error.
+      final reason = e is StateError
+          ? e.message
+          : e is ApiError
+          ? e.message
+          : 'Could not check the price now';
+      issues.add('${med.name}: ${tr(reason)}');
     }
   }
   if (!c.mounted || s.userId != account || !s.signedIn) return null;
@@ -50,7 +57,7 @@ Future<String?> updateAllPrices(
       context: c,
       builder: (d) => AlertDialog(
         title: Text(tr('No prices updated')),
-        content: SingleChildScrollView(child: Text(tr(issues.join('\n\n')))),
+        content: SingleChildScrollView(child: Text(issues.join('\n\n'))),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(d),
@@ -111,7 +118,7 @@ Future<String?> updateAllPrices(
               for (final issue in issues)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
-                  child: Text(tr(issue)),
+                  child: Text(issue),
                 ),
             ],
           ),

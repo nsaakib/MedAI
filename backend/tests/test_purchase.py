@@ -396,7 +396,10 @@ def test_automatic_discovery_rejects_similar_brands_and_missing_units():
     assert exact_match('Napa', '500 mg', 'Tab', q)
     assert exact_match('Napa 500', '500mg', 'Tablet', q)
     assert not exact_match('Napa Rapid', '500mg', 'Tablet', q)
-    assert not exact_match('Napa', '500', 'Tablet', q)
+    # Without a unit only an all-mg listing with the same numbers matches.
+    assert exact_match('Napa', '500', 'Tablet', q)
+    assert not exact_match('Napa', '250', 'Tablet', q)
+    assert not exact_match('Napa', '500', 'Tablet', quote(product_name='Napa 500', strength='500mcg'))
     assert not exact_match('Napa', '500mg', 'Syrup', q)
 
 

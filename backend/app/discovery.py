@@ -69,6 +69,11 @@ def brand_key(text, strength, pack=None):
             # The full strength in the listing's own order: "65mg+500mg".
             full = r"\s*\+\s*".join(re.escape(n) + r"\s*\w*" for n in order)
             text = re.sub(r"(?<!\w)" + full + r"\s*$", "", text).strip()
+        # Combinations are also named after one ingredient: "Gluvan Plus 500"
+        # for 500mg+50mg (checked after "5/20", so that is not cut in half).
+        # The strength itself is still compared separately.
+        for number in numbers:
+            text = re.sub(r"(?<![\w/.])" + re.escape(number) + r"\s*$", "", text).strip()
     return re.sub(r"\s+", " ", text)
 
 
@@ -80,10 +85,26 @@ def strength_parts(strength):
     return sorted(p for p in parts if p)
 
 
+def unitless_mg(strength, listed):
+    """A prescription strength written without its unit, as doctors often do
+    ("500/2.5"), matches only a listing whose every ingredient is in mg with
+    exactly the same numbers. The user still confirms each match."""
+    if re.search(r"[A-Za-zµ%]", strength):
+        return None
+    numbers = sorted(float(n) for n in re.findall(r"\d+(?:\.\d+)?", strength))
+    parts = re.findall(r"(\d+(?:\.\d+)?)\s*([A-Za-zµ%]+)", ascii_units(listed))
+    if not numbers or not parts or any(unit.casefold() != "mg" for _, unit in parts):
+        return None
+    if sorted(float(n) for n, _ in parts) != numbers:
+        return None
+    return listed
+
+
 def exact_match(name, strength, form, q):
     from .purchase import form_key
     name, strength, form = ascii_units(name), ascii_units(strength), form_text(form)
-    if not re.search(r"[A-Za-zµ%]", strength) or strength_parts(strength) != strength_parts(q["strength"]):
+    strength = unitless_mg(strength, q["strength"]) or strength
+    if not re.search(r"[A-Za-zµ%]", strength) or strength_parts(strength) != strength_parts(ascii_units(q["strength"])):
         return False
     if not form_key(form) or form_key(form) != form_key(q["form"]):
         return False
@@ -117,7 +138,9 @@ def resolve_listing(market, name, strength, form):
             for item in market.search(query):
                 url = item["source_url"]
                 title = item.get("title", "").casefold()
-                if not title or (base and re.search(r"(?<!\w)" + re.escape(base) + r"(?!\w)", title)):
+                # "D-Cap" and "d cap": compare the words, not the punctuation.
+                plain = lambda t: " ".join(re.findall(r"[^\W_]+", t))
+                if not title or (base and re.search(r"(?<!\w)" + re.escape(plain(base)) + r"(?!\w)", plain(title))):
                     urls[url] = title
             if urls:
                 break

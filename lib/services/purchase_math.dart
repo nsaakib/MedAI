@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show listEquals;
 /// All purchase calculations use integer paisa and whole supplier packs.
 int packsFor(int units, int unitsPerPack) {
   if (units < 1 || unitsPerPack < 1) throw ArgumentError('Invalid quantity');
@@ -33,7 +34,11 @@ String asciiUnits(String value) {
   for (final (word, unit) in units) {
     value = value.replaceAll(word, unit);
   }
-  return value;
+  // 40,000 IU -> 40000 IU
+  return value.replaceAllMapped(
+    RegExp(r'(\d),(?=\d{3}(?!\d))'),
+    (m) => m[1]!,
+  );
 }
 
 const _banglaForms = {
@@ -68,6 +73,30 @@ String quantityFormKey(String value) {
 
 /// One spelling per strength: no spaces, lower case, ingredients sorted, so
 /// "500 mg + 65 mg", "৫০০ মিগ্রা + ৬৫ মিগ্রা" and "65mg+500mg" are equal.
+/// Whether a prescribed strength is the listing's strength. Doctors often
+/// leave out the unit ("500/2.5"): that counts only when every ingredient of
+/// the listing is in mg with exactly the same numbers (the server applies the
+/// same rule, and the user still confirms each match).
+bool sameStrength(String prescribed, String listed) {
+  if (strengthKey(prescribed) == strengthKey(listed)) return true;
+  final written = asciiUnits(prescribed);
+  if (RegExp(r'[A-Za-zµ%]').hasMatch(written)) return false;
+  final numbers = [
+    for (final m in RegExp(r'\d+(?:\.\d+)?').allMatches(written))
+      double.parse(m[0]!),
+  ]..sort();
+  final parts = RegExp(
+    r'(\d+(?:\.\d+)?)\s*([A-Za-zµ%]+)',
+  ).allMatches(asciiUnits(listed)).toList();
+  if (numbers.isEmpty ||
+      parts.isEmpty ||
+      parts.any((m) => m[2]!.toLowerCase() != 'mg')) {
+    return false;
+  }
+  final listedNumbers = [for (final m in parts) double.parse(m[1]!)]..sort();
+  return listEquals(numbers, listedNumbers);
+}
+
 String strengthKey(String value) =>
     (asciiUnits(value).toLowerCase().replaceAll(RegExp(r'\s+'), '').split('+')
           ..removeWhere((p) => p.isEmpty)

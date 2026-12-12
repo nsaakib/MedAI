@@ -23,10 +23,10 @@ def form_key(value):
 
 
 def compatible(med, quote):
+    # The user confirmed this listing after seeing any strength or form
+    # difference. The pack math needs the same counting unit (tablet, ml...).
     return (
         bool(med.get("product_match_confirmed"))
-        and strength_key(med.get("strength", "")) == strength_key(quote["strength"])
-        and form_key(med.get("form", "")) == form_key(quote["form"])
         and form_key(med.get("quantity_unit", "unit")) == form_key(quote["base_unit"])
     )
 
@@ -159,8 +159,8 @@ class QuoteRequest(Strict):
 
 class ResolveRequest(Strict):
     name: str = Field(min_length=1, max_length=180)
-    strength: str = Field(min_length=1, max_length=80)
-    form: str = Field(min_length=1, max_length=80)
+    strength: str = Field(default="", max_length=80)
+    form: str = Field(default="", max_length=80)
 
 
 class PlanRequest(Strict):
@@ -226,10 +226,14 @@ def register_purchase(app, store, auth, get_state):
     def resolve(body: ResolveRequest, user=Depends(auth)):
         from .discovery import resolve_listing
         try:
-            url = resolve_listing(app.state.market, body.name, body.strength, body.form)
-            if url is None:
-                raise HTTPException(409, 'No unique exact product match. Check the prescribed brand, strength including its unit, and dosage form. No substitute was chosen.')
-            return quote(QuoteRequest(product_url=url), user)
+            found = resolve_listing(app.state.market, body.name, body.strength, body.form)
+            if found is None:
+                raise HTTPException(409, 'This medicine was not found on Arogga. Check the name, or enter the price yourself.')
+            url, notes = found
+            result = quote(QuoteRequest(product_url=url), user)
+            # What differs from the medicine as entered; the app shows it and
+            # the user decides. Nothing is ever substituted without them.
+            return {**result, 'match_notes': notes}
         except MarketUnavailable as e:
             raise HTTPException(503, str(e))
 

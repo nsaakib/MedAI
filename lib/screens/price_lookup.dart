@@ -8,7 +8,8 @@ import '../design.dart';
 import '../models.dart';
 import '../motion.dart';
 import '../services/retailer_session.dart';
-import '../services/purchase_math.dart';
+import '../services/api.dart';
+import 'bulk_prices.dart' show matchWarnings;
 
 class PriceLookupLive extends StatefulWidget {
   const PriceLookupLive({super.key, required this.medicineId});
@@ -36,13 +37,6 @@ class _PriceLookupLiveState extends State<PriceLookupLive> {
     final med = Scope.of(
       context,
     ).medicines.firstWhere((m) => m.id == widget.medicineId);
-    if (med.strength.trim().isEmpty || med.form.trim().isEmpty) {
-      setState(
-        () => error =
-            'Review the prescribed strength (including mg/mcg or other unit) and dosage form first.',
-      );
-      return;
-    }
     setState(() {
       busy = true;
       error = null;
@@ -57,7 +51,7 @@ class _PriceLookupLiveState extends State<PriceLookupLive> {
       });
       if (mounted) setState(() => quote = Map<String, dynamic>.from(q));
     } catch (e) {
-      if (mounted) setState(() => error = '$e');
+      if (mounted) setState(() => error = e is ApiError ? e.message : '$e');
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -79,10 +73,9 @@ class _PriceLookupLiveState extends State<PriceLookupLive> {
         title: tr('Medicine not found'),
         child: SizedBox(),
       );
-    final matching =
-        quote != null &&
-        sameStrength(med.strength, quote!['strength'] as String) &&
-        quantityFormKey(med.form) == quantityFormKey(quote!['form']);
+    final warnings = quote == null
+        ? const <String>[]
+        : matchWarnings(med, quote!);
     return AppFrame(
       back: true,
       bottom: false,
@@ -172,18 +165,11 @@ class _PriceLookupLiveState extends State<PriceLookupLive> {
                 ],
               ),
             ),
-            if (!matching)
-              note(
-                tr(
-                  'The listed strength or dosage form differs from your medicine entry. Check the prescription and choose an exact match before using this price.',
-                ),
-              ),
+            for (final w in warnings) note(tr(w)),
             CheckboxListTile(
               contentPadding: EdgeInsets.zero,
               value: confirmed,
-              onChanged: !matching
-                  ? null
-                  : (v) => setState(() => confirmed = v ?? false),
+              onChanged: (v) => setState(() => confirmed = v ?? false),
               title: Text(
                 tr(
                   'I checked the brand, strength, form and pack. My prescribed quantity (${med.quantity}) is in individual ${quote!['base_unit']} units, not packs.',
@@ -193,7 +179,7 @@ class _PriceLookupLiveState extends State<PriceLookupLive> {
             ),
             ActionButton(
               tr('Use This Price'),
-              onTap: !confirmed || !matching || busy
+              onTap: !confirmed || busy
                   ? null
                   : () async {
                       setState(() => busy = true);
@@ -243,7 +229,7 @@ class _PriceLookupLiveState extends State<PriceLookupLive> {
       ).api.request('POST', '/market/quote', {'product_url': url.text.trim()});
       if (mounted) setState(() => quote = Map<String, dynamic>.from(q));
     } catch (e) {
-      if (mounted) setState(() => error = '$e');
+      if (mounted) setState(() => error = e is ApiError ? e.message : '$e');
     } finally {
       if (mounted) setState(() => busy = false);
     }

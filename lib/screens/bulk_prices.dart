@@ -8,6 +8,24 @@ import '../models.dart';
 import '../services/api.dart';
 import '../services/purchase_math.dart';
 
+/// What differs between the medicine as entered and the listing found, in
+/// words the user can check against the prescription.
+List<String> matchWarnings(Medicine med, Map<String, dynamic> q) {
+  final notes = {for (final n in q['match_notes'] as List? ?? []) '$n'};
+  final listedStrength = '${q['strength'] ?? ''}';
+  return [
+    if (notes.contains('name_differs')) 'The name is not exactly the same.',
+    if (med.strength.trim().isEmpty)
+      'No strength was entered. Check that this is the right one.'
+    else if (listedStrength.isNotEmpty &&
+        !sameStrength(med.strength, listedStrength))
+      'The strength is different from your medicine. Check the prescription.',
+    if (med.form.trim().isNotEmpty &&
+        quantityFormKey(med.form) != quantityFormKey('${q['form']}'))
+      'The form (tablet, syrup...) is different.',
+  ];
+}
+
 Future<String?> updateAllPrices(
   BuildContext c,
   AppState s,
@@ -25,22 +43,14 @@ Future<String?> updateAllPrices(
       'Checking ${digits(++done)}/${digits(medicines.length)} · ${med.name}',
     );
     try {
-      if (med.strength.isEmpty || med.form.isEmpty) {
-        throw StateError('Enter the prescribed strength and dosage form.');
-      }
+      // Searched like a person would: the name, plus the strength and form
+      // when known. Differences are shown below; the user decides.
       final response = await s.api.request('POST', '/market/resolve', {
         'name': med.name,
         'strength': med.strength,
         'form': med.form,
       });
-      final q = Map<String, dynamic>.from(response as Map);
-      if (!sameStrength(med.strength, q['strength'] as String) ||
-          quantityFormKey(med.form) != quantityFormKey(q['form'] as String) ||
-          quantityFormKey(med.form) !=
-              quantityFormKey(q['base_unit'] as String)) {
-        throw StateError('Check the prescribed units against this listing.');
-      }
-      found.add((original: med, quote: q));
+      found.add((original: med, quote: Map<String, dynamic>.from(response as Map)));
     } catch (e) {
       // A readable reason, translated; never "Bad state: ..." or a raw error.
       final reason = e is StateError
@@ -93,10 +103,23 @@ Future<String?> updateAllPrices(
                           (item.quote['product_name'] as String),
                     ),
                   ),
-                  subtitle: Text(
-                    tr(
-                      '${item.quote['strength']} · ${item.quote['form']} · ${money(item.quote['pack_price_minor'] as int)} / ${item.quote['pack_label']}${item.quote['available'] == true ? '' : ' · ${tr('Listed unavailable')}'}',
-                    ),
+                  subtitle: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        tr(
+                          '${item.quote['strength']} · ${item.quote['form']} · ${money(item.quote['pack_price_minor'] as int)} / ${item.quote['pack_label']}${item.quote['available'] == true ? '' : ' · ${tr('Listed unavailable')}'}',
+                        ),
+                      ),
+                      for (final w in matchWarnings(item.original, item.quote))
+                        Text(
+                          '⚠ ${tr(w)}',
+                          style: const TextStyle(
+                            color: Color(0xFFB26A00),
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                    ],
                   ),
                   value: confirmed.contains(item.original.id),
                   onChanged: (v) => redraw(() {

@@ -420,7 +420,8 @@ def test_resolver_finds_owned_quote_without_link_input(system):
     assert c.post('/api/market/resolve', headers=h, json={
         'name': 'Test Brand', 'strength': '500mg', 'form': 'Tablet',
     }).status_code == 200
-    # Two different products that both match exactly: no substitute is chosen.
+    # Two products that both fit: the first (best) search result is offered,
+    # with its differences listed; the user confirms it in the app.
     other = URL.replace('/42/', '/77/')
     real_quote = app.state.market.quote
     def quote_either(url):
@@ -430,9 +431,16 @@ def test_resolver_finds_owned_quote_without_link_input(system):
         return found
     app.state.market.quote = quote_either
     app.state.market.search = lambda query: [{'source_url': URL}, {'source_url': other}]
-    assert c.post('/api/market/resolve', headers=h, json={
+    first = c.post('/api/market/resolve', headers=h, json={
         'name': 'Test Brand', 'strength': '500mg', 'form': 'Tablet',
-    }).status_code == 409
+    })
+    assert first.status_code == 200 and first.json()['product_id'] == '42'
+    assert first.json()['match_notes'] == []
+    # A different strength or a missing one is still offered, with a note.
+    differs = c.post('/api/market/resolve', headers=h, json={'name': 'Test Brand', 'strength': '250mg'})
+    assert differs.status_code == 200 and differs.json()['match_notes'] == ['strength_differs']
+    bare = c.post('/api/market/resolve', headers=h, json={'name': 'Test Brand'})
+    assert bare.status_code == 200 and bare.json()['match_notes'] == ['strength_not_given']
 
 
 def test_budget_below_delivery_reports_zero_affordability_and_review_reason():
@@ -504,12 +512,16 @@ def test_bangla_brand_names_resolve_to_the_same_sounding_listing(system):
     })
     assert result.status_code == 200, result.json()
     assert result.json()['pack_price_minor'] == 1140
-    assert queries[0] == 'টেস্ট ব্র্যান্ড'
-    # A different-sounding brand, or a different strength, is never chosen.
-    for name, strength in (('টেস্ট র‍্যাপিড', '৫০০ মিগ্রা'), ('টেস্ট ব্র্যান্ড', '৬৫০ মিগ্রা')):
-        assert c.post('/api/market/resolve', headers=h, json={
-            'name': name, 'strength': strength, 'form': 'ট্যাবলেট',
-        }).status_code == 409
+    assert queries[0] == 'টেস্ট ব্র্যান্ড 500mg'  # with the strength, the right pack comes first
+    # A different-sounding brand is never chosen.
+    assert c.post('/api/market/resolve', headers=h, json={
+        'name': 'টেস্ট র‍্যাপিড', 'strength': '৫০০ মিগ্রা', 'form': 'ট্যাবলেট',
+    }).status_code == 409
+    # The same brand in another strength is offered with a warning to check.
+    other = c.post('/api/market/resolve', headers=h, json={
+        'name': 'টেস্ট ব্র্যান্ড', 'strength': '৬৫০ মিগ্রা', 'form': 'ট্যাবলেট',
+    })
+    assert other.status_code == 200 and other.json()['match_notes'] == ['strength_differs']
 
 
 def test_bangla_sound_matching_rejects_similar_brands():
@@ -528,4 +540,8 @@ def test_combination_strength_order_does_not_block_the_cart():
     m = med(strength='500mg+65mg', product_match_confirmed=True)
     q = quote(strength='65mg+500mg')
     assert compatible(m, q)
-    assert not compatible(med(strength='500mg+50mg', product_match_confirmed=True), q)
+    # A listing the user confirmed counts even if its strength differs (the app
+    # warned them); never one they did not confirm, or one counted in other units.
+    assert compatible(med(strength='500mg+50mg', product_match_confirmed=True), q)
+    assert not compatible(med(strength='500mg+65mg', product_match_confirmed=False), q)
+    assert not compatible(med(strength='500mg+65mg', product_match_confirmed=True, quantity_unit='ml'), q)

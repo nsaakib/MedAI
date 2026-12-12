@@ -132,10 +132,8 @@ def parse_product(html, url):
         raise MarketUnavailable(
             "Pack count does not agree with the displayed sales unit."
         )
-    if not props.get("Strength") or not props.get("Form"):
-        raise MarketUnavailable(
-            "Strength or dosage form is missing from this product listing."
-        )
+    # Some listings (vitamins, for example) give no strength; the price per
+    # unit is still clear, and the user compares the listing themselves.
     brand = product.get("brand", {})
     unit_exact = Decimal(price) / Decimal(units) / Decimal(100)
     return {
@@ -147,8 +145,8 @@ def parse_product(html, url):
         "manufacturer": (
             brand.get("name", "") if isinstance(brand, dict) else str(brand)
         ),
-        "strength": props["Strength"],
-        "form": props["Form"],
+        "strength": props.get("Strength", ""),
+        "form": props.get("Form") or base[1].strip(),
         "pack_label": label_text,
         "base_unit": base[1].strip(),
         "units_per_pack": units,
@@ -191,6 +189,13 @@ class MarketClient:
     def __init__(self):
         self.cache = {}
         self.lock = threading.Lock()
+        self.last_ok = self.last_error_at = 0
+        self.last_error = ""
+
+    def status(self):
+        from . import arogga_index
+        return {"product_list": arogga_index.count(), "last_ok": self.last_ok,
+                "last_error": self.last_error, "last_error_at": self.last_error_at}
 
     def get(self, url):
         # Callers build this URL from a fixed origin or the strict product validator.
@@ -216,10 +221,13 @@ class MarketClient:
                 if len(data) > 2500000:
                     raise MarketUnavailable("Supplier response is too large.")
             text = data.decode("utf-8", errors="replace")
-        except (HTTPError, URLError, TimeoutError, OSError):
+        except (HTTPError, URLError, TimeoutError, OSError) as e:
+            self.last_error = (f"HTTP {e.code}" if isinstance(e, HTTPError) else type(e).__name__)[:60]
+            self.last_error_at = int(time.time())
             raise MarketConnectionError(
                 "Could not connect to the price source. Try again or enter a price manually."
             )
+        self.last_ok = int(time.time())
         with self.lock:
             if len(self.cache) > 200:
                 self.cache.clear()

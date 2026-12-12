@@ -147,7 +147,12 @@ def create_app(directory=None, key=None, ocr_enabled=None, *, sos_sandbox=False)
         return {"status": "ok", "version": "1.2.0", "care_revision": "live-docs-7", "ocr_enabled": ocr,
                 "report_rag": __import__("app.report_rag", fromlist=["status"]).status(),
                 "prescription_models": app.state.prescription_model_status()
-                    if callable(getattr(app.state, "prescription_model_status", None)) else {}}
+                    if callable(getattr(app.state, "prescription_model_status", None)) else {},
+                # Which code runs (Render sets this) and whether price pages
+                # can be read from this server; no user data.
+                "build": os.getenv("RENDER_GIT_COMMIT", "")[:7],
+                "price_source": getattr(app.state.market, "status", lambda: {})()
+                    if getattr(app.state, "market", None) is not None else {}}
 
     @app.post("/api/auth/register", status_code=201)
     def register(body: Register, request: Request):

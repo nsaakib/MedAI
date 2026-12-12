@@ -1840,6 +1840,15 @@ const _redesignBangla = <String, String>{
   "Name not found in the medicine list. Check it against the photo.":
       "ওষুধের তালিকায় এই নাম পাওয়া যায়নি। ছবির সঙ্গে মিলিয়ে নিন।",
   "Check this": "মিলিয়ে নিন",
+  "The name is not exactly the same.": "নামটা হুবহু এক নয়।",
+  "No strength was entered. Check that this is the right one.":
+      "শক্তি (mg) লেখা নেই। ঠিক ওষুধটাই কিনা মিলিয়ে নিন।",
+  "The strength is different from your medicine. Check the prescription.":
+      "শক্তি (mg) আপনার ওষুধ থেকে আলাদা। প্রেসক্রিপশন মিলিয়ে নিন।",
+  "The form (tablet, syrup...) is different.":
+      "ধরন (ট্যাবলেট, সিরাপ...) আলাদা।",
+  "This medicine was not found on Arogga. Check the name, or enter the price yourself.":
+      "Arogga-তে এই ওষুধ পাওয়া যায়নি। নামটা মিলিয়ে দেখুন, বা দাম নিজে লিখুন।",
   "No unique exact product match. Check the prescribed brand, strength including its unit, and dosage form. No substitute was chosen.":
       "হুবহু একই ওষুধ পাওয়া যায়নি। নাম, শক্তি (mg সহ) আর ধরন প্রেসক্রিপশনের সঙ্গে মিলিয়ে দেখুন। অন্য কোনো ওষুধ বসানো হয়নি।",
   "Strength or dosage form is missing from this product listing.":

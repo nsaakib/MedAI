@@ -77,6 +77,13 @@ def _refresh():
             _state['refreshing'] = False
 
 
+def count():
+    try:
+        return len(_load())
+    except (OSError, ValueError, KeyError):
+        return 0
+
+
 def available():
     try:
         return bool(_load())

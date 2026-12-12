@@ -124,23 +124,77 @@ KNOWN_LISTINGS = {
 }
 
 
+def _plain(text):
+    """Words only: "D-Cap" and "d cap" are the same. Bangla is kept whole,
+    because re does not count its vowel signs as word characters."""
+    text = (text or "").casefold()
+    if has_bangla(text):
+        return re.sub(r"\s+", " ", text).strip()
+    return " ".join(re.findall(r"[^\W_]+", text))
+
+
+def _numbers(text):
+    return sorted(float(n) for n in re.findall(r"\d+(?:\.\d+)?", ascii_units(text or "")))
+
+
+def rank(name, strength, form, q):
+    """How well a listing fits what the user typed, like a person searching:
+    the brand must be the one written; the strength numbers and the form make
+    a listing come first. Returns (score, notes) or None for another brand.
+    Notes name every difference, and the user confirms each price."""
+    from .purchase import form_key
+    listed = ascii_units(q.get("strength") or "")
+    mine = _plain(brand_key(name, strength)) if strength else _plain(name)
+    theirs = _plain(brand_key(q["product_name"], listed, q.get("units_per_pack")) if listed
+                    else q["product_name"])
+    notes = []
+    if has_bangla(name):
+        if not same_brand(mine, theirs):
+            return None
+        score = 100
+    elif mine == theirs:
+        score = 100
+    elif theirs.startswith(mine + " ") or mine.startswith(theirs + " "):
+        score = 40
+        notes.append("name_differs")
+    else:
+        return None
+    if not strength:
+        notes.append("strength_not_given")
+    elif listed and (strength_parts(strength) == strength_parts(listed) or unitless_mg(strength, listed)):
+        score += 50
+    else:
+        wanted, offered = _numbers(strength), _numbers(listed)
+        if wanted and offered and set(wanted) <= set(offered):
+            score += 25
+        elif set(wanted) & set(offered):
+            score += 10
+        notes.append("strength_differs")
+    if form and form_key(form) and q.get("form"):
+        if form_key(form) == form_key(q["form"]):
+            score += 20
+        else:
+            notes.append("form_differs")
+    return score, notes
+
+
 def resolve_listing(market, name, strength, form):
+    """The best Arogga listing for this medicine: (url, notes) or None."""
     # Bangla digits, units and forms: "৫০০ মিগ্রা" -> "500mg", "ট্যাবলেট" -> "tablet".
-    name, strength, form = ascii_units(name), ascii_units(strength), form_text(form)
+    name, strength, form = ascii_units(name).strip(), ascii_units(strength).strip(), form_text(form)
     if has_bangla(name):
         return _resolve_bangla(market, name, strength, form)
     from .market import BASE
-    base = brand_key(name, strength)
+    base = brand_key(name, strength) if strength else name.casefold().strip()
     urls = {}
     failure = None
-    for query in dict.fromkeys([f"{base} {strength}", base]):
+    for query in dict.fromkeys(q for q in [f"{base} {strength}".strip(), base] if q):
         try:
             for item in market.search(query):
                 url = item["source_url"]
                 title = item.get("title", "").casefold()
                 # "D-Cap" and "d cap": compare the words, not the punctuation.
-                plain = lambda t: " ".join(re.findall(r"[^\W_]+", t))
-                if not title or (base and re.search(r"(?<!\w)" + re.escape(plain(base)) + r"(?!\w)", plain(title))):
+                if not title or (base and re.search(r"(?<!\w)" + re.escape(_plain(base)) + r"(?!\w)", _plain(title))):
                     urls[url] = title
             if urls:
                 break
@@ -149,22 +203,24 @@ def resolve_listing(market, name, strength, form):
             break
     for path in KNOWN_LISTINGS.get(base, []):
         urls.setdefault(BASE + path, base)
-    matches, successful_quotes, quote_failure = _quote_matches(market, urls, name, strength, form)
-    return _decide(matches, successful_quotes, quote_failure or failure)
+    best, successful_quotes, quote_failure = _rank_listings(market, urls, name, strength, form)
+    return _decide(best, successful_quotes, quote_failure or failure)
 
 
 def _resolve_bangla(market, name, strength, form):
     """A brand typed in Bangla. Arogga's search understands Bangla and close
-    English spellings, so both are tried; each listing must still pass
-    exact_match (same-sounding brand, exact strength and form)."""
-    base = brand_key(name, strength)
+    English spellings, so both are tried; a listing must still sound like the
+    same brand."""
+    base = brand_key(name, strength) if strength else name
     failure = None
-    matches, successful_quotes, tried = {}, 0, set()
+    best, successful_quotes, tried = None, 0, set()
     spelled = transliterate(base)
     # Brands are often spelled with x, c and -ium where Bangla has ক্স, ক and
     # -িয়াম: "ফেক্সো" -> "fexo", "সেকলো" -> "seclo", "এক্সিয়াম" -> "exium".
     english = re.sub(r"iy?a(?=m\b)", "iu", spelled.replace("ks", "x"))
     queries = [base, spelled, english, re.sub(r"k(?=[aoulr])", "c", english)]
+    # With the strength, the right pack comes first ("napa 500mg").
+    queries = [f"{q} {strength}".strip() for q in queries] + queries
     for query in dict.fromkeys(queries):
         try:
             urls = {item["source_url"]: "" for item in market.search(query)}
@@ -173,17 +229,18 @@ def _resolve_bangla(market, name, strength, form):
             continue
         urls = {u: t for u, t in urls.items() if u not in tried}
         tried.update(urls)
-        found, ok, exc = _quote_matches(market, urls, name, strength, form)
-        matches.update(found)
+        found, ok, exc = _rank_listings(market, urls, name, strength, form)
         successful_quotes += ok
         failure = exc or failure
-        if matches:
+        if found and (best is None or found[0] > best[0]):
+            best = found
+        if best and not best[2]:
             break
-    return _decide(matches, successful_quotes, failure)
+    return _decide(best, successful_quotes, failure)
 
 
-def _quote_matches(market, urls, name, strength, form):
-    matches = {}
+def _rank_listings(market, urls, name, strength, form):
+    best = None
     successful_quotes = 0
     failure = None
     from concurrent.futures import ThreadPoolExecutor
@@ -198,19 +255,19 @@ def _quote_matches(market, urls, name, strength, form):
                 failure = exc
                 continue
             successful_quotes += 1
-            if exact_match(name, strength, form, result):
-                key = (result["product_id"], result["variant_id"])
-                matches[key] = result.get("source_url", url)
-    return matches, successful_quotes, failure
+            fit = rank(name, strength, form, result)
+            if fit and (best is None or fit[0] > best[0]):
+                best = (fit[0], result.get("source_url", url), fit[1])
+    return best, successful_quotes, failure
 
 
-def _decide(matches, successful_quotes, failure):
-    if len(matches) == 1:
-        return next(iter(matches.values()))
+def _decide(best, successful_quotes, failure):
+    if best:
+        return best[1], best[2]
     if successful_quotes == 0 and failure:
         raise failure
     # With no match, a page that could not be reached may have been the right
     # product: report the outage (retryable) instead of "no product exists".
-    if not matches and isinstance(failure, MarketConnectionError):
+    if isinstance(failure, MarketConnectionError):
         raise failure
     return None

@@ -243,4 +243,71 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     s.dispose();
   });
+
+  testWidgets('photo goes to the AI reader only after the user agrees', (
+    tester,
+  ) async {
+    final bodies = <String>[];
+    final api = Api(
+      client: MockClient((r) async {
+        if (r.method == 'POST' && r.url.path == '/api/documents') {
+          return http.Response('{"id":"selected-image","kind":"Prescription"}', 201);
+        }
+        if (r.url.path.endsWith('/extract')) {
+          bodies.add(r.body);
+          if (!r.body.contains('"allow_cloud":true')) {
+            return http.Response(
+              '{"status":"consent_required","provider":"Groq","candidates":[]}',
+              200,
+            );
+          }
+          return http.Response(
+            jsonEncode({
+              'status': 'ready',
+              'review_required': true,
+              'candidates': [
+                {
+                  'name': 'Ovocat-DX',
+                  'suggested_name': 'Ovocal-DX',
+                  'frequency': '0+0+1',
+                  'check': ['name', 'frequency', 'duration'],
+                },
+              ],
+            }),
+            200,
+          );
+        }
+        return http.Response('{}', 200);
+      }),
+    );
+    final s = seeded(api, conflict: true);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scope(
+          state: s,
+          child: const ExtractionLive(documentId: 'selected-image'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(bodies, ['{"allow_cloud":false}']);
+    expect(find.text('Read this prescription with AI?'), findsOneWidget);
+    expect(find.text('Ovocat-DX'), findsNothing);
+
+    await tester.ensureVisible(find.text('Yes, read it'));
+    await tester.tap(find.text('Yes, read it'));
+    await tester.pumpAndSettle();
+    expect(bodies.last, '{"allow_cloud":true}');
+    expect(find.text('Ovocat-DX'), findsOneWidget);
+    expect(find.text('Is it Ovocal-DX?'), findsOneWidget);
+    expect(find.text('Check this'), findsNWidgets(2));
+
+    await tester.ensureVisible(find.text('Yes, use this name'));
+    await tester.tap(find.text('Yes, use this name'));
+    await tester.pumpAndSettle();
+    expect(find.text('Is it Ovocal-DX?'), findsNothing);
+    expect(find.text('Ovocal-DX'), findsNWidgets(2));
+    await tester.pumpWidget(const SizedBox());
+    s.dispose();
+  });
 }

@@ -1829,6 +1829,19 @@ const _redesignBangla = <String, String>{
   "Medicines": "ওষুধ",
   "Delayed release": "ধীরে কাজ শুরু করে (ডিলেড রিলিজ)",
   "Regular release": "সাধারণ",
+  "Read this prescription with AI?": "AI দিয়ে প্রেসক্রিপশনটি পড়বেন?",
+  "To read it, your prescription photo is sent to {provider}, an outside AI service. The photo can show your name and other personal details. AI often misreads handwriting, so check every medicine against the photo.":
+      "পড়ার জন্য আপনার প্রেসক্রিপশনের ছবি {provider} নামের একটি বাইরের AI সেবায় পাঠানো হবে। ছবিতে আপনার নাম ও অন্যান্য ব্যক্তিগত তথ্য থাকতে পারে। হাতের লেখা AI প্রায়ই ভুল পড়ে, তাই প্রতিটি ওষুধ ছবির সঙ্গে মিলিয়ে নিন।",
+  "Yes, read it": "হ্যাঁ, পড়ুন",
+  "No, I will type it": "না, নিজে লিখব",
+  "Is it {name}?": "এটা কি {name}?",
+  "Yes, use this name": "হ্যাঁ, এই নাম নিন",
+  "No, keep as written": "না, যেমন লেখা তেমন থাক",
+  "Name not found in the medicine list. Check it against the photo.":
+      "ওষুধের তালিকায় এই নাম পাওয়া যায়নি। ছবির সঙ্গে মিলিয়ে নিন।",
+  "Check this": "মিলিয়ে নিন",
+  "AI often gets how many times a day and how many days wrong. Check the yellow fields against the photo.":
+      "দিনে কয়বার আর কতদিন, এই দুটো AI প্রায়ই ভুল পড়ে। হলুদ ঘরগুলো ছবির সঙ্গে মিলিয়ে নিন।",
 };
 const _bangla = <String, String>{
   "Sign in before saving medicine details.":

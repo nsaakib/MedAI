@@ -30,6 +30,10 @@ services:
         value: openai/gpt-oss-20b
       - key: MEDAI_OCR_ENABLED
         value: "true"
+      # Prescription photos are read by Groq vision, only after the user agrees
+      # in the app. Medicines come back as a draft the user checks.
+      - key: MEDAI_OCR_ADAPTER
+        value: app.groq_rx:extract
       # Ambulance dispatch: the backend's own https address, and the
       # Cloudflare Pages address of the partner portal.
       - key: MEDAI_SOS_ENABLED

@@ -26,6 +26,16 @@ class Candidate(Strict):
     evidence: str = Field(default="", max_length=2000)
     confidence: float | None = Field(default=None, ge=0, le=1, allow_inf_nan=False)
     box: list[FiniteFloat] | None = Field(default=None, min_length=4, max_length=4)
+    # A close brand from the bundled list, offered to the user, never applied by itself.
+    suggested_name: str = Field(default="", max_length=160)
+    generic: str = Field(default="", max_length=160)
+    # Fields the reader is known to get wrong often; the app highlights them.
+    check: list[Literal["name", "strength", "form", "frequency", "meal", "duration"]] = Field(default_factory=list, max_length=6)
+
+
+class ExtractRequest(Strict):
+    # The user agreed that this photo may be sent to the outside reading service.
+    allow_cloud: bool = False
 
 
 class Extraction(Strict):
@@ -111,6 +121,11 @@ def register_extraction(app, store, auth):
         app.state.ocr_error = True
         logging.getLogger(__name__).warning("Configured prescription OCR adapter could not be loaded. Check the backend OCR environment.")
 
+    def cloud_provider():
+        adapter = app.state.ocr_adapter
+        module = importlib.import_module(adapter.__module__) if adapter is not None else None
+        return getattr(module, "PROVIDER", "outside service") if getattr(module, "cloud", False) else None
+
     @app.get("/api/extraction/capabilities")
     def capabilities(user=Depends(auth)):
         return {
@@ -119,11 +134,12 @@ def register_extraction(app, store, auth):
             "review_required": True,
             "contract_version": 1,
             "adapter_load_failed": app.state.ocr_error,
+            "cloud_provider": cloud_provider(),
             "message": "Photo capture and manual medicine entry work now. Structured extraction requires your local OCR model.",
         }
 
     @app.post("/api/documents/{identifier}/extract")
-    def extract(identifier: str, user=Depends(auth)):
+    def extract(identifier: str, body: ExtractRequest | None = None, user=Depends(auth)):
         with store.db() as db:
             row = db.execute(
                 "SELECT * FROM documents WHERE id=? AND user_id=?",
@@ -144,10 +160,20 @@ def register_extraction(app, store, auth):
         result = None
         adapter_failed = app.state.ocr_error
         routed_failed = False
+        provider = cloud_provider()
+        if provider and not (body and body.allow_cloud):
+            # The photo stays on this server until the user agrees in the app.
+            return {"status": "consent_required", "provider": provider, "document_id": identifier,
+                    "candidates": [], "review_required": True}
         if app.state.ocr_adapter is not None:
             try:
                 result = Extraction.model_validate(app.state.ocr_adapter(image, language))
                 result.candidates = [c for c in result.candidates if c.name.strip()]
+            except HTTPException:
+                if provider:
+                    raise  # quota or service messages the user should see
+                adapter_failed = True
+                result = None
             except Exception:
                 # Preserve the image and use the local, conservative fallback if available.
                 adapter_failed = True

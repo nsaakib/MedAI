@@ -1653,6 +1653,8 @@ const _redesignBangla = <String, String>{
       "এই সময় ধরে অ্যালার্ম বাজবে। বদলাতে − আর + চাপুন।",
   "Before-meal medicine: how early?": "খাবারের আগের ওষুধ: কত আগে?",
   "After-meal medicine: how long after?": "খাবারের পরের ওষুধ: কত পরে?",
+  "Blood donation": "রক্তদান",
+  "Ask for or give blood": "রক্ত চান বা দিন",
   "Already in your list": "আগে থেকেই তালিকায় আছে",
   "{value} is already in your medicine list. Add it again?":
       "{value} আগে থেকেই আপনার ওষুধের তালিকায় আছে। আবার যোগ করবেন?",

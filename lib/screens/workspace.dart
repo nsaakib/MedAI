@@ -12,6 +12,7 @@ import 'sos_live.dart';
 import '../models.dart';
 import 'schedule_home.dart';
 import 'medicine_setup.dart';
+import 'blood_live.dart';
 
 /// Which medicine list Home last gave missing meal alarms to.
 String? _alarmsCheckedFor;
@@ -166,6 +167,7 @@ class HomeLive extends StatelessWidget {
 
           // Emergency help stays first so it is visible without scrolling.
           const EmergencySosEntry(),
+          const BloodHomeCard(),
           const MedicineHomeSections(),
         ],
       ),

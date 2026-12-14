@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest.dart' as data;
@@ -64,6 +65,9 @@ class ReminderService {
     ensureZones();
     await plugin
         .initialize(
+          onDidReceiveNotificationResponse: (r) {
+            if (r.payload != null) notificationTaps.add(r.payload!);
+          },
           const InitializationSettings(
             android: AndroidInitializationSettings('ic_stat_medai'),
             iOS: DarwinInitializationSettings(
@@ -75,6 +79,14 @@ class ReminderService {
         )
         .timeout(_bridgeTimeout);
     initialized = true;
+    // Opened by tapping a notification while the app was closed.
+    try {
+      final launch = await plugin.getNotificationAppLaunchDetails();
+      final payload = launch?.notificationResponse?.payload;
+      if (launch?.didNotificationLaunchApp == true && payload != null) {
+        notificationTaps.add(payload);
+      }
+    } catch (_) {}
   }
 
   Future<bool> schedule(
@@ -395,3 +407,6 @@ class ReminderService {
     await plugin.cancelAll();
   }
 }
+
+/// Payloads of tapped notifications, for screens that open from them.
+final notificationTaps = StreamController<String>.broadcast();

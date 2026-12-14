@@ -26,6 +26,10 @@ services:
         value: groq
       - key: GROQ_API_KEY
         sync: false
+      # Blood request alerts: the Firebase service-account JSON (whole file text).
+      # Without it, donors see requests only when they open the app.
+      - key: MEDAI_FCM_SERVICE_ACCOUNT
+        sync: false
       - key: GROQ_MODEL
         value: openai/gpt-oss-20b
       - key: MEDAI_OCR_ENABLED

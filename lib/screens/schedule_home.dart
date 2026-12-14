@@ -99,6 +99,13 @@ class MedicineHomeSections extends StatelessWidget {
         Color(0xFFB5E5F5),
       ),
       (
+        'Blood donation',
+        'Ask for or give blood',
+        'blood',
+        Color(0xFFFFEEF0),
+        Color(0xFFFFC9D0),
+      ),
+      (
         'Alarm settings',
         'Set your meal times',
         'reminders',
@@ -201,9 +208,12 @@ class MedicineHomeSections extends StatelessWidget {
               spacing: 12,
               runSpacing: 12,
               children: [
-                for (final (title, sub, route, bg, line) in tiles)
+                for (final (i, (title, sub, route, bg, line)) in tiles.indexed)
                   SizedBox(
-                    width: single ? box.maxWidth : (box.maxWidth - 12) / 2,
+                    // An odd last tile spans the row instead of leaving a gap.
+                    width: single || (tiles.length.isOdd && i == tiles.length - 1)
+                        ? box.maxWidth
+                        : (box.maxWidth - 12) / 2,
                     child: Material(
                       color: bg,
                       shape: RoundedRectangleBorder(

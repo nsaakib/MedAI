@@ -21,11 +21,15 @@ import 'screens/health_dashboard.dart';
 import 'screens/health_live.dart';
 import 'screens/knowledge_live.dart';
 import 'screens/purchase_flow.dart';
+import 'screens/blood_live.dart';
+import 'services/blood.dart';
+import 'services/reminders.dart' show notificationTaps;
 import 'screens/pharmacies_live.dart';
 import 'screens/extraction_live.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await BloodPush.start();
   final state = AppState();
   runApp(MedBootstrap(state: state));
 }
@@ -43,6 +47,16 @@ class _MedBootstrapState extends State<MedBootstrap> {
   void initState() {
     super.initState();
     initialization = widget.state.initialize();
+    // A tapped blood alert opens that request.
+    notificationTaps.stream.listen((payload) {
+      if (!payload.startsWith(bloodPayloadPrefix)) return;
+      final id = payload.substring(bloodPayloadPrefix.length);
+      initialization.then((_) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          appNavigator.currentState?.pushNamed('/blood-request', arguments: id);
+        });
+      });
+    });
   }
 
   @override
@@ -60,6 +74,9 @@ class _MedBootstrapState extends State<MedBootstrap> {
     },
   );
 }
+
+/// Lets a tapped notification open its screen from outside the widget tree.
+final appNavigator = GlobalKey<NavigatorState>();
 
 class MedAiApp extends StatelessWidget {
   const MedAiApp({super.key, required this.state});
@@ -91,6 +108,7 @@ class MedAiApp extends StatelessWidget {
         supportedLocales: const [Locale('en'), Locale('bn')],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
         title: 'Med.ai',
+        navigatorKey: appNavigator,
         debugShowCheckedModeBanner: false,
         initialRoute:
             isSosRoute(
@@ -212,6 +230,11 @@ class MedAiApp extends StatelessWidget {
                   : null,
             ),
             '/reminders' => const RemindersLive(),
+            '/blood' => const BloodHubLive(),
+            '/blood-new' => const BloodRequestForm(),
+            '/blood-request' => BloodRequestDetail(
+              id: settings.arguments as String,
+            ),
             '/records' ||
             '/history' => RecordsLive(history: settings.name == '/history'),
             '/ai-studio' => AiStudio(statistics: settings.arguments == true),

@@ -28,6 +28,7 @@ from .pharmacies import register_pharmacies
 from .extraction import register_extraction
 from .assistant import register_assistant
 from .doctor_directory import register_doctor_directory, register_doctor_ratings
+from .blood import register_blood
 from .ocr_pilot_api import register_ocr_pilot
 from .health_statistics import register_statistics
 from .report_chat import register_report_chat
@@ -151,6 +152,7 @@ def create_app(directory=None, key=None, ocr_enabled=None, *, sos_sandbox=False)
                 # Which code runs (Render sets this) and whether price pages
                 # can be read from this server; no user data.
                 "build": os.getenv("RENDER_GIT_COMMIT", "")[:7],
+                "blood_push": __import__("app.blood_push", fromlist=["enabled"]).enabled(),
                 "price_source": getattr(app.state.market, "status", lambda: {})()
                     if getattr(app.state, "market", None) is not None else {}}
 
@@ -609,6 +611,7 @@ def create_app(directory=None, key=None, ocr_enabled=None, *, sos_sandbox=False)
     register_assistant(app, store, auth)
     register_doctor_directory(app)
     register_doctor_ratings(app, store, auth)
+    register_blood(app, store, auth)
     register_sos(app, store, auth)
     register_private_profile(app, store, auth)
     register_brand_options(app, store, auth)

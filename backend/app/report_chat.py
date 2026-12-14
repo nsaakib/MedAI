@@ -154,10 +154,17 @@ def terms(text):
     return set(re.findall(r'\w+', value))
 
 
-def retrieve(store, user_id, question, selected):
-    from . import report_rag
+def retrieve(store, user_id, question, selected, phrases=None):
+    """The user's report chunks that best match the question.
+
+    BM25 with reciprocal-rank fusion over the question and its rewritten
+    English search phrases (rag.plan); each chunk is scored together with its
+    report's title and date (contextual chunk)."""
+    from . import rag, report_rag
     from .health_statistics import MEASURES
     query = terms(question)
+    # Bangla words also bring their English test names (রক্ত → blood cbc).
+    phrases = [' '.join(sorted(query)), *(phrases or [question])]
     with store.db() as db:
         rows = db.execute('SELECT id,payload,created FROM documents WHERE user_id=? ORDER BY created DESC',(user_id,)).fetchall()
     reports = [(row, with_report_details(store.decrypt(row['payload']))) for row in rows]
@@ -170,8 +177,9 @@ def retrieve(store, user_id, question, selected):
     else:
         # Choose relevant documents BEFORE reading images; never upload unrelated
         # images to the model merely to discover whether they match the question.
-        reports.sort(key=lambda pair:(len(query & terms(' '.join(str(pair[1].get(k) or '') for k in ('report_title','test_name','ocr_text','report_date')))),pair[0]['created']),reverse=True)
-        reports = reports[:3]
+        order = rag.rank_chunks(phrases, [' '.join(str(r.get(k) or '') for k in ('report_title','test_name','ocr_text','report_date'))
+                                          for _, r in reports])
+        reports = [reports[i] for i in order][:3]
     candidates = []
     for row,report in reports:
         report = report_rag.recover_text(store,user_id,row['id'],report)
@@ -191,12 +199,12 @@ def retrieve(store, user_id, question, selected):
         if current:chunks.append('\n'.join(current))
         if not chunks:chunks=['No readable report text is available.']
         for index,chunk in enumerate(chunks[:40]):
-            score = len(query & terms(chunk)) + 3*len(query & terms(str(report.get('report_title') or '')+' '+str(report.get('report_date') or '')))
-            candidates.append({'document_id':row['id'],'title':report.get('report_title') or 'Lab report',
+            header = f"Report: {report.get('report_title') or 'Lab report'} {report.get('report_date') or ''}. "
+            candidates.append({'_context': header + chunk,'document_id':row['id'],'title':report.get('report_title') or 'Lab report',
                 'date':report.get('report_date'),'excerpt':chunk,'missing_text':not bool(text.strip()),
                 'read_error':report.get('report_read_error'),'ocr_engine':report.get('ocr_engine'),
-                '_score':score,'_created':row['created'],'_index':index})
-    ordered=sorted(candidates,key=lambda x:(x['_score'],x['_created'],-x['_index']),reverse=True)
+                '_created':row['created'],'_index':index})
+    ordered=[candidates[i] for i in rag.rank_chunks(phrases,[c['_context'] for c in candidates])]
     # Guarantee a source from each selected report instead of letting a long
     # first report consume every slot in a requested comparison.
     picked=[];seen=set()

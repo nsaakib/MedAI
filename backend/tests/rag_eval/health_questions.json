@@ -1,0 +1,523 @@
+[
+ {
+  "question": "How can I lower my blood pressure?",
+  "language": "en",
+  "expect": [
+   "High Blood Pressure",
+   "How to Prevent High Blood Pressure"
+  ],
+  "search": [
+   "lower high blood pressure",
+   "hypertension lifestyle"
+  ]
+ },
+ {
+  "question": "What are the symptoms of dengue?",
+  "language": "en",
+  "expect": [
+   "Dengue"
+  ],
+  "search": [
+   "dengue symptoms"
+  ]
+ },
+ {
+  "question": "What foods should a diabetic avoid?",
+  "language": "en",
+  "expect": [
+   "Diabetic Diet",
+   "Diabetes"
+  ],
+  "search": [
+   "diabetic diet",
+   "diabetes food"
+  ]
+ },
+ {
+  "question": "Why do I get migraines?",
+  "language": "en",
+  "expect": [
+   "Migraine",
+   "Headache"
+  ],
+  "search": [
+   "migraine causes"
+  ]
+ },
+ {
+  "question": "What causes anemia?",
+  "language": "en",
+  "expect": [
+   "Anemia",
+   "Iron"
+  ],
+  "search": [
+   "anemia causes",
+   "iron deficiency anemia"
+  ]
+ },
+ {
+  "question": "How is tuberculosis spread?",
+  "language": "en",
+  "expect": [
+   "Tuberculosis"
+  ],
+  "search": [
+   "tuberculosis spread"
+  ]
+ },
+ {
+  "question": "What is a normal cholesterol level?",
+  "language": "en",
+  "expect": [
+   "Cholesterol Levels: What You Need to Know",
+   "Cholesterol"
+  ],
+  "search": [
+   "cholesterol levels"
+  ]
+ },
+ {
+  "question": "Signs of a heart attack",
+  "language": "en",
+  "expect": [
+   "Heart Attack"
+  ],
+  "search": [
+   "heart attack signs"
+  ]
+ },
+ {
+  "question": "How much sleep do adults need?",
+  "language": "en",
+  "expect": [
+   "Healthy Sleep"
+  ],
+  "search": [
+   "healthy sleep adults"
+  ]
+ },
+ {
+  "question": "How do I quit smoking?",
+  "language": "en",
+  "expect": [
+   "Quitting Smoking",
+   "Smoking"
+  ],
+  "search": [
+   "quit smoking"
+  ]
+ },
+ {
+  "question": "What helps constipation?",
+  "language": "en",
+  "expect": [
+   "Constipation"
+  ],
+  "search": [
+   "constipation relief"
+  ]
+ },
+ {
+  "question": "Is hepatitis B contagious?",
+  "language": "en",
+  "expect": [
+   "Hepatitis B",
+   "Hepatitis"
+  ],
+  "search": [
+   "hepatitis b transmission"
+  ]
+ },
+ {
+  "question": "How do I treat a minor burn?",
+  "language": "en",
+  "expect": [
+   "Burns"
+  ],
+  "search": [
+   "burn first aid"
+  ]
+ },
+ {
+  "question": "What are the symptoms of hypothyroidism?",
+  "language": "en",
+  "expect": [
+   "Hypothyroidism",
+   "Thyroid Diseases"
+  ],
+  "search": [
+   "hypothyroidism symptoms"
+  ]
+ },
+ {
+  "question": "Warning signs of stroke",
+  "language": "en",
+  "expect": [
+   "Stroke"
+  ],
+  "search": [
+   "stroke warning signs"
+  ]
+ },
+ {
+  "question": "প্রেশার কমাতে কী খাব?",
+  "language": "bn",
+  "expect": [
+   "High Blood Pressure",
+   "How to Prevent High Blood Pressure",
+   "DASH Eating Plan"
+  ],
+  "search": [
+   "high blood pressure diet",
+   "hypertension food"
+  ]
+ },
+ {
+  "question": "ডেঙ্গু হলে কী করব?",
+  "language": "bn",
+  "expect": [
+   "Dengue"
+  ],
+  "search": [
+   "dengue treatment",
+   "dengue fever care"
+  ]
+ },
+ {
+  "question": "ডায়াবেটিস কেন হয়?",
+  "language": "bn",
+  "expect": [
+   "Diabetes",
+   "Diabetes Type 2"
+  ],
+  "search": [
+   "diabetes causes"
+  ]
+ },
+ {
+  "question": "মাথা ব্যথা কমানোর উপায় কী?",
+  "language": "bn",
+  "expect": [
+   "Headache",
+   "Migraine"
+  ],
+  "search": [
+   "headache relief"
+  ]
+ },
+ {
+  "question": "রক্তশূন্যতা হলে কী খেতে হয়?",
+  "language": "bn",
+  "expect": [
+   "Anemia",
+   "Iron"
+  ],
+  "search": [
+   "anemia diet",
+   "iron rich foods"
+  ]
+ },
+ {
+  "question": "হাঁপানি কি ভালো হয়?",
+  "language": "bn",
+  "expect": [
+   "Asthma"
+  ],
+  "search": [
+   "asthma treatment",
+   "asthma cure"
+  ]
+ },
+ {
+  "question": "কোলেস্টেরল কমানোর উপায়",
+  "language": "bn",
+  "expect": [
+   "How to Lower Cholesterol",
+   "Cholesterol"
+  ],
+  "search": [
+   "lower cholesterol"
+  ]
+ },
+ {
+  "question": "জন্ডিস হলে কী করা উচিত?",
+  "language": "bn",
+  "expect": [
+   "Jaundice",
+   "Hepatitis"
+  ],
+  "search": [
+   "jaundice care"
+  ]
+ },
+ {
+  "question": "কিডনি ভালো রাখতে কী করব?",
+  "language": "bn",
+  "expect": [
+   "Kidney Diseases",
+   "Chronic Kidney Disease"
+  ],
+  "search": [
+   "kidney health",
+   "prevent kidney disease"
+  ]
+ },
+ {
+  "question": "বুক জ্বালাপোড়া কেন হয়?",
+  "language": "bn",
+  "expect": [
+   "Heartburn",
+   "GERD"
+  ],
+  "search": [
+   "heartburn causes",
+   "acid reflux"
+  ]
+ },
+ {
+  "question": "গর্ভাবস্থায় কী খাওয়া উচিত?",
+  "language": "bn",
+  "expect": [
+   "Pregnancy and Nutrition",
+   "Prenatal Care",
+   "Health Problems in Pregnancy"
+  ],
+  "search": [
+   "pregnancy nutrition"
+  ]
+ },
+ {
+  "question": "শিশুর ডায়রিয়া হলে কী করব?",
+  "language": "bn",
+  "expect": [
+   "Diarrhea",
+   "Dehydration"
+  ],
+  "search": [
+   "child diarrhea care",
+   "dehydration"
+  ]
+ },
+ {
+  "question": "ঘুম না হলে কী করব?",
+  "language": "bn",
+  "expect": [
+   "Insomnia",
+   "Sleep Disorders",
+   "Healthy Sleep"
+  ],
+  "search": [
+   "insomnia",
+   "trouble sleeping"
+  ]
+ },
+ {
+  "question": "হাড় ক্ষয় কেন হয়?",
+  "language": "bn",
+  "expect": [
+   "Osteoporosis"
+  ],
+  "search": [
+   "osteoporosis causes",
+   "bone loss"
+  ]
+ },
+ {
+  "question": "দুশ্চিন্তা কমানোর উপায়",
+  "language": "bn",
+  "expect": [
+   "Anxiety",
+   "Stress"
+  ],
+  "search": [
+   "anxiety",
+   "stress relief"
+  ]
+ },
+ {
+  "question": "pressure komate ki khabo",
+  "language": "banglish",
+  "expect": [
+   "High Blood Pressure",
+   "How to Prevent High Blood Pressure",
+   "DASH Eating Plan"
+  ],
+  "search": [
+   "high blood pressure diet"
+  ]
+ },
+ {
+  "question": "dengue hole ki korbo",
+  "language": "banglish",
+  "expect": [
+   "Dengue"
+  ],
+  "search": [
+   "dengue care"
+  ]
+ },
+ {
+  "question": "sugar beshi hole ki hoy",
+  "language": "banglish",
+  "expect": [
+   "Hyperglycemia",
+   "Diabetes",
+   "Blood Glucose"
+  ],
+  "search": [
+   "high blood sugar effects"
+  ]
+ },
+ {
+  "question": "matha betha korche ki korbo",
+  "language": "banglish",
+  "expect": [
+   "Headache",
+   "Migraine"
+  ],
+  "search": [
+   "headache relief"
+  ]
+ },
+ {
+  "question": "kashi kombe kivabe",
+  "language": "banglish",
+  "expect": [
+   "Cough",
+   "Common Cold"
+  ],
+  "search": [
+   "cough remedies"
+  ]
+ },
+ {
+  "question": "gas er somossa hole ki khabo",
+  "language": "banglish",
+  "expect": [
+   "Gas",
+   "Heartburn",
+   "Indigestion"
+  ],
+  "search": [
+   "intestinal gas",
+   "indigestion"
+  ]
+ },
+ {
+  "question": "thyroid er lokkhon ki",
+  "language": "banglish",
+  "expect": [
+   "Thyroid Diseases",
+   "Hypothyroidism",
+   "Hyperthyroidism"
+  ],
+  "search": [
+   "thyroid disease symptoms"
+  ]
+ },
+ {
+  "question": "ojon komabo kivabe",
+  "language": "banglish",
+  "expect": [
+   "Weight Control",
+   "Obesity"
+  ],
+  "search": [
+   "weight loss",
+   "weight control"
+  ]
+ },
+ {
+  "question": "vitamin d er obhab hole ki hoy",
+  "language": "banglish",
+  "expect": [
+   "Vitamin D Deficiency",
+   "Vitamin D"
+  ],
+  "search": [
+   "vitamin d deficiency"
+  ]
+ },
+ {
+  "question": "bacchar jor hole ki korbo",
+  "language": "banglish",
+  "expect": [
+   "Fever"
+  ],
+  "search": [
+   "child fever care"
+  ]
+ },
+ {
+  "question": "komor betha keno hoy",
+  "language": "banglish",
+  "expect": [
+   "Back Pain"
+  ],
+  "search": [
+   "back pain causes"
+  ]
+ },
+ {
+  "question": "chokh lal hoye geche",
+  "language": "banglish",
+  "expect": [
+   "Eye Infections",
+   "Eye Diseases"
+  ],
+  "search": [
+   "red eye",
+   "eye infection"
+  ]
+ },
+ {
+  "question": "bukey betha hocche",
+  "language": "banglish",
+  "expect": [
+   "Chest Pain",
+   "Heart Attack"
+  ],
+  "search": [
+   "chest pain"
+  ]
+ },
+ {
+  "question": "dath betha korle ki korbo",
+  "language": "banglish",
+  "expect": [
+   "Tooth Disorders",
+   "Dental Health"
+  ],
+  "search": [
+   "toothache"
+  ]
+ },
+ {
+  "question": "prosrab e jala pora",
+  "language": "banglish",
+  "expect": [
+   "Urinary Tract Infections"
+  ],
+  "search": [
+   "burning urination",
+   "urinary tract infection"
+  ]
+ },
+ {
+  "question": "টাইফয়েড জ্বর কতদিন থাকে?",
+  "language": "bn",
+  "expect": [],
+  "search": [
+   "typhoid fever duration"
+  ]
+ },
+ {
+  "question": "typhoid er tika kothay pabo",
+  "language": "banglish",
+  "expect": [],
+  "search": [
+   "typhoid vaccine"
+  ]
+ }
+]

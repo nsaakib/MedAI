@@ -837,6 +837,7 @@ class _AiStudioState extends State<AiStudio> {
         : <Map<String, dynamic>>[];
     final sources = _rows(turn['sources']);
     final health = _rows(turn['health']);
+    final references = _rows(turn['references']);
     final answer = turn['answer'] as String? ?? '';
     final speakingThis = identical(speaking, turn);
     return _assistantBox(
@@ -881,6 +882,30 @@ class _AiStudioState extends State<AiStudio> {
               MaterialPageRoute(builder: (_) => DocumentViewer(id: id)),
             ),
           ),
+          if (references.isNotEmpty)
+            ExpansionTile(
+              shape: const Border(),
+              collapsedShape: const Border(),
+              tilePadding: EdgeInsets.zero,
+              title: Text(bn ? 'তথ্যসূত্র' : 'Sources'),
+              children: [
+                for (final r in references)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    leading: const Icon(Icons.menu_book_outlined, color: blue),
+                    title: Text('[${r['label']}] ${r['title']}'),
+                    subtitle: Text('${r['source'] ?? ''}'),
+                    trailing: const Icon(Icons.open_in_new, size: 18),
+                    onTap: () {
+                      final url = Uri.tryParse('${r['url'] ?? ''}');
+                      if (url != null && url.hasScheme) {
+                        launchUrl(url, mode: LaunchMode.externalApplication);
+                      }
+                    },
+                  ),
+              ],
+            ),
           if (sources.isNotEmpty || health.isNotEmpty)
             ExpansionTile(
               shape: const Border(),
@@ -971,6 +996,7 @@ class _AiStudioState extends State<AiStudio> {
               if (_rows(turn['report_details']).isNotEmpty ||
                   sources.isNotEmpty)
                 tr('Source: {value}').replaceAll('{value}', tr('your report')),
+              if (references.isNotEmpty) 'MedlinePlus (NLM)',
               tr('not a replacement for a doctor\'s advice'),
             ].join(' · '),
             style: const TextStyle(fontSize: 14, height: 1.45, color: ink2),

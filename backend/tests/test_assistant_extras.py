@@ -78,7 +78,9 @@ def test_general_question_gets_an_answer_instead_of_upload_prompt(chat, monkeypa
 def test_how_to_question_keeps_doctor_cards_and_adds_answer(chat, monkeypatch):
     monkeypatch.setattr(assistant_extras, 'complete', lambda p: 'Eat less salt.')
     turn = chat('How can I keep my blood pressure under control?')
-    assert turn['answer'] == 'Eat less salt.'
+    # The model cited no source, so the answer is labelled general information.
+    assert turn['answer'].startswith('General information') and turn['answer'].endswith('Eat less salt.')
+    assert turn['references'] == []
 
 
 def test_intents():

@@ -612,6 +612,8 @@ def create_app(directory=None, key=None, ocr_enabled=None, *, sos_sandbox=False)
     register_doctor_directory(app)
     register_doctor_ratings(app, store, auth)
     register_blood(app, store, auth)
+    # Load the health library in the background so the first chat question is not slow.
+    threading.Thread(target=__import__("app.rag", fromlist=["library"]).library, daemon=True).start()
     register_sos(app, store, auth)
     register_private_profile(app, store, auth)
     register_brand_options(app, store, auth)

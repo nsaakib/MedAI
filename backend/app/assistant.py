@@ -174,7 +174,7 @@ def register_assistant(app, store, auth):
                 locked=data.get('language_lock'))
             bn = language == 'bn'
 
-            def finish(answer, triage=None, sources=None, health=None, directory_specialty=""):
+            def finish(answer, triage=None, sources=None, health=None, directory_specialty="", references=None):
                 sources, health = sources or [], health or []
                 doctors = []
                 if triage and (triage['level'] == 'routine' or (triage['level'] == 'clarify' and directory_specialty)):
@@ -190,7 +190,8 @@ def register_assistant(app, store, auth):
                                   # Med.ai explicit doctor cards for routine triage
                                   specialty=primary_label(doctors, (triage or {}).get('departments', []), directory_specialty) if doctors else directory_specialty,
                                   referral_status=(triage or {}).get('level'),
-                                  language=language, division=body.division, created=now(), request=signature))
+                                  language=language, division=body.division, created=now(), request=signature,
+                                  references=references or []))
                 data['updated'] = now()
                 if len(turns) == 1:
                     with store.db() as db:
@@ -237,10 +238,11 @@ def register_assistant(app, store, auth):
                 triage, specialty = result
                 # "How can I control my blood pressure?" deserves an answer
                 # as well as the doctor suggestions.
-                answer = ''
+                answer, refs = '', []
                 if triage.get('level') == 'routine' and assistant_extras.wants_information(body.question):
-                    answer = assistant_extras.general_answer(body.question, [t['question'] for t in turns[-3:]], language)
-                return finish(answer, triage, directory_specialty=specialty)
+                    answer, refs = assistant_extras.general_answer_with_sources(
+                        body.question, [t['question'] for t in turns[-3:]], language)
+                return finish(answer, triage, directory_specialty=specialty, references=refs)
 
             if body.summarize_statistics and (not body.use_records or body.document_ids):
                 raise HTTPException(422, 'Enable health context and use all reports for a statistics summary.')
@@ -258,7 +260,12 @@ def register_assistant(app, store, auth):
                                 date=r['date'], excerpt=r['ocr_excerpt']) for r in stats['reports']]
                 health = []
             else:
-                sources = report_chat.retrieve(store, uid, query, body.document_ids) if body.use_records else []
+                phrases = None
+                if body.use_records:
+                    # Query rewriting: Bangla/Banglish → English test names for the search.
+                    phrases = assistant_extras.rag.plan(body.question, [t['question'] for t in turns[-2:]],
+                                                        assistant_extras.complete)[1]
+                sources = report_chat.retrieve(store, uid, query, body.document_ids, phrases) if body.use_records else []
                 health = vitals(store, uid, query) if body.use_records else []
             messages = [{'role':'system','content':SYSTEM}]
             if stats is not None:
@@ -285,8 +292,9 @@ def register_assistant(app, store, auth):
                 'untrusted_statistics_summary': context if stats is not None else None}, ensure_ascii=False)})
             if stats is None and not sources and not health and not report_words:
                 # A general health question: no records are involved.
-                answer = assistant_extras.general_answer(body.question, [t['question'] for t in turns[-3:]], language)
-                return finish(answer)
+                answer, refs = assistant_extras.general_answer_with_sources(
+                    body.question, [t['question'] for t in turns[-3:]], language)
+                return finish(answer, references=refs)
             answer = report_chat.answer_in_language(messages, language)
             if report_mode and result is not None and result[0]['level'] == 'routine' and INTENT.search(body.question):
                 triage, specialty = result

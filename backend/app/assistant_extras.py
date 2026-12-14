@@ -10,6 +10,7 @@ import re
 from fastapi import HTTPException
 
 from . import grok_education
+from . import rag
 from .report_rag import complete
 
 FORMAT = '''FORMAT (the app shows this to older patients on a phone):
@@ -106,12 +107,25 @@ def medicine_answer(question, state, language, use_records):
 
 
 def general_answer(question, previous, language):
-    """General health information for questions that are not about the user's records."""
+    """Text only, for callers that do not show sources."""
+    return general_answer_with_sources(question, previous, language)[0]
+
+
+def general_answer_with_sources(question, previous, language):
+    """General health information, grounded in MedlinePlus when it covers the
+    question (advanced RAG, see rag.py). Returns (answer, references)."""
     bn = language == 'bn'
     if grok_education.education_question(question):
         notes = [grok_education.note(t, language) for t in grok_education.topics(question)]
         if any(notes):
-            return '\n\n'.join(n for n in notes if n)
+            return '\n\n'.join(n for n in notes if n), []
+    try:
+        answer, refs = rag.health_answer(question, previous, language, complete, FORMAT)
+        if answer:
+            return answer, refs
+    except HTTPException as exc:
+        return (('এখন AI উত্তর দিতে পারছে না। একটু পরে আবার চেষ্টা করুন। ' if bn
+                 else 'The AI cannot answer right now. Please try again shortly. ') + str(exc.detail)), []
     prompt = [
         {'role': 'system', 'content': (
             "You are Med.ai's general health information assistant for people in Bangladesh, not a clinician. "
@@ -130,10 +144,10 @@ def general_answer(question, previous, language):
         ('Earlier questions in this chat, for context only:\n- ' + '\n- '.join(earlier) + '\n\nCurrent question: ')
         if earlier else '') + question})
     try:
-        return complete(prompt)
+        return complete(prompt), []
     except HTTPException as exc:
         return (('এখন AI উত্তর দিতে পারছে না। একটু পরে আবার চেষ্টা করুন। ' if bn
-                 else 'The AI cannot answer right now. Please try again shortly. ') + str(exc.detail))
+                 else 'The AI cannot answer right now. Please try again shortly. ') + str(exc.detail)), []
 
 
 def translate(answer, language):

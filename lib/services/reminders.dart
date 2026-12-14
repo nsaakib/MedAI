@@ -304,7 +304,12 @@ class ReminderService {
       // Opens the round Stop / Taken screen, also over the lock screen.
       fullScreenIntent: !test,
     ),
-    iOS: const DarwinNotificationDetails(presentSound: true),
+    iOS: const DarwinNotificationDetails(
+      presentAlert: true,
+      presentBanner: true,
+      presentList: true,
+      presentSound: true,
+    ),
   );
 
   Future<bool> testAlarm() async {

@@ -1,0 +1,54 @@
+# Builds an unsigned iPhone app (.ipa) on GitHub's free Mac machines.
+# Sign and install it from Windows with Sideloadly and a free Apple ID;
+# a free Apple ID's install lasts 7 days, then sign it again.
+name: iPhone build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/ambulance-redesign, main]
+    paths:
+      - 'lib/**'
+      - 'ios/**'
+      - 'assets/**'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+      - '.github/workflows/ios.yml'
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ipa:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.47.7
+          cache: true
+
+      - name: Get packages
+        run: flutter pub get
+
+      - name: Build (no signing)
+        run: >
+          flutter build ios --release --no-codesign
+          --dart-define=API_BASE_URL=https://medai-api-14ev.onrender.com
+
+      - name: Pack .ipa
+        run: |
+          mkdir -p Payload
+          cp -R build/ios/iphoneos/Runner.app Payload/
+          zip -qry MedAI-iphone.ipa Payload
+          ls -lh MedAI-iphone.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MedAI-iphone
+          path: MedAI-iphone.ipa
+          retention-days: 30

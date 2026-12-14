@@ -198,6 +198,12 @@ class _ExtractionLiveState extends State<ExtractionLive> {
     final name = candidate['name'].toString();
     final generic = '${raw['generic'] ?? ''}';
     final evidence = candidate['evidence'] as String? ?? '';
+    // Already saved from this prescription: say so, so nobody saves it twice.
+    final saved = Scope.of(c).medicines.any(
+      (m) =>
+          m.sourceDocumentId == widget.documentId &&
+          m.name.trim().toLowerCase() == name.trim().toLowerCase(),
+    );
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
       padding: const EdgeInsets.all(16),
@@ -254,9 +260,11 @@ class _ExtractionLiveState extends State<ExtractionLive> {
               ),
             ),
           gap(8),
-          const Align(
+          Align(
             alignment: Alignment.centerLeft,
-            child: Pill('Needs your review', color: Colors.orange),
+            child: saved
+                ? const Pill('Saved ✓', color: ok)
+                : const Pill('Needs your review', color: Colors.orange),
           ),
           gap(10),
           for (final entry in _fields.entries)
@@ -331,8 +339,8 @@ class _ExtractionLiveState extends State<ExtractionLive> {
           ],
           gap(14),
           ActionButton(
-            'Review, edit and save medicine',
-            icon: Icons.edit_outlined,
+            saved ? 'Saved. Edit again' : 'Review, edit and save medicine',
+            icon: saved ? Icons.check_circle_outline : Icons.edit_outlined,
             onTap: () => go(
               c,
               'medicine',

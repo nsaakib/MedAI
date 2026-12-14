@@ -41,6 +41,26 @@ TEST_LINES = {
     for key, alias in ALIASES.items()
 }
 
+# Values a human body can have. An OCR value outside these (e.g. hemoglobin
+# "70 g/dL" when the report said 7.0) is a misread and never charted.
+PLAUSIBLE = {
+    ('hemoglobin', 'g/dl'): (2, 25),
+    ('wbc', 'cells/ul'): (300, 300000), ('wbc', '/ul'): (300, 300000),
+    ('wbc', '10^3/ul'): (0.3, 300), ('wbc', '10^9/l'): (0.3, 300),
+    ('platelets', 'cells/ul'): (2000, 2500000), ('platelets', '/ul'): (2000, 2500000),
+    ('platelets', '10^3/ul'): (2, 2500), ('platelets', '10^9/l'): (2, 2500),
+    ('rbc', '10^6/ul'): (0.5, 10), ('rbc', '10^12/l'): (0.5, 10), ('rbc', 'million/ul'): (0.5, 10),
+    ('hematocrit', '%'): (5, 80), ('mcv', 'fl'): (40, 160),
+    ('hba1c', '%'): (3, 20), ('hba1c', 'mmol/mol'): (9, 195),
+    ('glucose', 'mg/dl'): (15, 2000), ('glucose', 'mmol/l'): (0.8, 110),
+    ('creatinine', 'mg/dl'): (0.05, 30), ('creatinine', 'umol/l'): (4, 2700),
+}
+
+
+def plausible(metric, value, unit):
+    low, high = PLAUSIBLE.get((metric, unit.lower()), (-math.inf, math.inf))
+    return low <= value <= high
+
 
 def extract(ocr):
     text = ocr.replace('µ','u').replace('μ','u').replace('×','x')
@@ -55,7 +75,7 @@ def extract(ocr):
         hits = {(float(m[1].replace(',', '')), m[2].lower()) for m in pattern.finditer(text)}
         if len(hits) == 1:
             value, unit = hits.pop()
-            if math.isfinite(value):
+            if math.isfinite(value) and plausible(key, value, unit):
                 yield {'metric': key, 'name': MEASURES[key][0], 'value': value, 'unit': unit}
 
 

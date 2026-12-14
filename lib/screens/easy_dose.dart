@@ -119,7 +119,12 @@ class EasyDoseEditor extends StatelessWidget {
             value: days ?? 0,
             text: days == null
                 ? tr('Not set')
-                : tr('{value} $unit').replaceAll('{value}', digits(days)),
+                // "1 month", not "1 months".
+                : tr(
+                    days == 1
+                        ? '{value} ${unit.substring(0, unit.length - 1)}'
+                        : '{value} $unit',
+                  ).replaceAll('{value}', digits(days)),
             canDown: (days ?? 0) > 1,
             canUp: (days ?? 0) < 365,
             onDown: () =>

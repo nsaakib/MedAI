@@ -92,17 +92,13 @@ class _MedicineListLiveState extends State<MedicineListLive> {
                   fontWeight: FontWeight.w700,
                 ),
               ),
-              onPressed: () => buyMedicines(
-                c,
-                s,
-                [for (final m in runningOut(s)) m.id],
-              ),
+              onPressed: () =>
+                  buyMedicines(c, s, [for (final m in runningOut(s)) m.id]),
               icon: const Icon(Icons.shopping_cart_outlined),
               label: Text(
-                tr('Buy the {value} running out').replaceAll(
-                  '{value}',
-                  digits(runningOut(s).length),
-                ),
+                tr(
+                  'Buy the {value} running out',
+                ).replaceAll('{value}', digits(runningOut(s).length)),
               ),
             ),
             gap(12),
@@ -122,6 +118,21 @@ class _MedicineListLiveState extends State<MedicineListLive> {
       ),
     );
   }
+}
+
+/// "Prices & budget" → "Prices &\nbudget": a line break at the space nearest
+/// the middle; one word stays on one line.
+String _twoLines(String label) {
+  final spaces = [
+    for (var i = 0; i < label.length; i++)
+      if (label[i] == ' ') i,
+  ];
+  if (spaces.isEmpty) return label;
+  final mid = label.length / 2;
+  final at = spaces.reduce(
+    (a, b) => (a - mid).abs() <= (b - mid).abs() ? a : b,
+  );
+  return '${label.substring(0, at)}\n${label.substring(at + 1)}';
 }
 
 class _QuickTile extends StatelessWidget {
@@ -159,13 +170,18 @@ class _QuickTile extends StatelessWidget {
                 children: [
                   Icon(icon, size: 30, color: inks[index]),
                   gap(4),
-                  Text(
-                    label,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                      color: index == 0 ? Colors.white : navy,
+                  // Break only between words, and shrink a single long
+                  // word ("Prescription") instead of splitting it.
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      _twoLines(label),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: index == 0 ? Colors.white : navy,
+                      ),
                     ),
                   ),
                 ],
@@ -200,7 +216,7 @@ class MedicineCard extends StatelessWidget {
         1 => tr('After meals'),
         _ => m.meal,
       },
-      if (m.duration.isNotEmpty) digits(tr(m.duration)),
+      if (m.duration.isNotEmpty) durationText(m.duration),
     ].where((x) => x.trim().isNotEmpty).join(' · ');
     final card = Ink(
       decoration: BoxDecoration(
@@ -236,7 +252,7 @@ class MedicineCard extends StatelessWidget {
                 if (m.frequency.isNotEmpty) ...[
                   const SizedBox(width: 8),
                   Text(
-                    digits(m.frequency),
+                    patternText(m.frequency),
                     style: const TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w700,
@@ -651,7 +667,9 @@ class _MedicineLiveState extends State<MedicineLive> {
       // an empty box keeps following the times and the course length.
       final existing = int.tryParse(rxText(quantityInput.text).trim());
       quantityManual = existing != null && existing != calculated;
-      if (!quantityManual) quantityInput.text = '$calculated';
+      // No course length means nothing to calculate: leave the box empty
+      // rather than showing the word "null".
+      if (!quantityManual) quantityInput.text = calculated?.toString() ?? '';
       loaded = true;
     }
     final start = courseDate ?? DateTime.now();
@@ -1714,6 +1732,33 @@ class _RemindersLiveState extends State<RemindersLive> {
   }
 }
 
+/// "১ + ০ + ১ টি" as read from a prescription → "1+0+1" (digits follow the
+/// app language); anything else is shown as written.
+String patternText(String frequency) {
+  final slots = slotDoses(frequency);
+  return digits(slots == null ? frequency : slots.join('+'));
+}
+
+/// "২ মাস" → "2 months" / "২ মাস", "চলবে" → "Ongoing", in the app language.
+String durationText(String duration) {
+  final m = RegExp(
+    r'^(\d{1,4})\s*(days?|d|weeks?|wks?|months?|দিন|সপ্তাহ|মাস)$',
+  ).firstMatch(rxText(duration));
+  if (m == null) {
+    return ongoingCourse(duration) ? tr('Ongoing') : digits(tr(duration));
+  }
+  final n = int.parse(m[1]!);
+  final u = m[2]!;
+  final unit = u.startsWith('w') || u == 'সপ্তাহ'
+      ? 'week'
+      : u.startsWith('m') || u == 'মাস'
+      ? 'month'
+      : 'day';
+  return tr(
+    n == 1 ? '{value} $unit' : '{value} ${unit}s',
+  ).replaceAll('{value}', digits(n));
+}
+
 /// Asks, then takes one medicine off the list and cancels its alarms.
 /// Used from the medicine's sheet (e.g. a medicine added twice) and its
 /// edit screen.
@@ -1790,7 +1835,7 @@ class _MedicineSheet extends StatelessWidget {
     final left = m.stockUnits ?? m.remainingCourse;
     final days = perDay == null || perDay == 0 ? null : left ~/ perDay;
     final how = [
-      if (m.frequency.isNotEmpty) digits(m.frequency),
+      if (m.frequency.isNotEmpty) patternText(m.frequency),
       switch (doseMealDirection(m.meal)) {
         -1 => tr('Before meals'),
         1 => tr('After meals'),

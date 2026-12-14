@@ -69,48 +69,51 @@ Future<bool> setupMeals(BuildContext context, AppState s) async {
             ),
           ),
         );
-        Widget choices(String label, List<int> options, int value,
-            ValueChanged<int> set) =>
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+        Widget choices(
+          String label,
+          List<int> options,
+          int value,
+          ValueChanged<int> set,
+        ) => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              tr(label),
+              style: const TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w700,
+                color: navy,
+              ),
+            ),
+            gap(8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
               children: [
-                Text(
-                  tr(label),
-                  style: const TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w700,
-                    color: navy,
-                  ),
-                ),
-                gap(8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final o in options)
-                      ChoiceChip(
-                        label: Text(
-                          tr('{value} min').replaceAll('{value}', digits(o)),
-                          style: TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.w700,
-                            color: o == value ? Colors.white : navy,
-                          ),
-                        ),
-                        selected: o == value,
-                        showCheckmark: false,
-                        selectedColor: blue,
-                        backgroundColor: soft,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 8,
-                        ),
-                        onSelected: (_) => refresh(() => set(o)),
+                for (final o in options)
+                  ChoiceChip(
+                    label: Text(
+                      tr('{value} min').replaceAll('{value}', digits(o)),
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                        color: o == value ? Colors.white : navy,
                       ),
-                  ],
-                ),
+                    ),
+                    selected: o == value,
+                    showCheckmark: false,
+                    selectedColor: blue,
+                    backgroundColor: soft,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
+                    onSelected: (_) => refresh(() => set(o)),
+                  ),
               ],
-            );
+            ),
+          ],
+        );
         return SingleChildScrollView(
           padding: EdgeInsets.fromLTRB(
             20,
@@ -355,6 +358,15 @@ int addSharedMealReminders(AppState s, Medicine m) {
       ? null
       : DateTime.utc(start.year, start.month, start.day + days - 1);
   if (end != null && end.isBefore(today)) return 0;
+  // A time already past when the medicine is added starts tomorrow, so
+  // History does not show a dose the person could never have taken as missed.
+  final clock = DateTime.now();
+  final passed = dateKey(start) == dateKey(today)
+      ? clock.hour * 60 + clock.minute
+      : -1;
+  String startFor(int minute) => minute <= passed
+      ? dateKey(DateTime.utc(start.year, start.month, start.day + 1))
+      : dateKey(start);
   s.reminders.addAll([
     for (final e in times.entries)
       <String, dynamic>{
@@ -365,7 +377,7 @@ int addSharedMealReminders(AppState s, Medicine m) {
         'enabled': true,
         'automatic': true,
         'meal_slot': e.key,
-        'start_date': dateKey(start),
+        'start_date': startFor(e.value),
         if (end != null) 'end_date': dateKey(end),
       },
   ]);

@@ -35,7 +35,11 @@ String digits(Object value) => UiLanguage.locale.value.languageCode == 'bn'
         RegExp(r'\d'),
         (m) => '০১২৩৪৫৬৭৮৯'[int.parse(m[0]!)],
       )
-    : '$value';
+    // English: Bangla digits read from a prescription become 0-9 too.
+    : '$value'.replaceAllMapped(
+        RegExp('[০-৯]'),
+        (m) => '${'০১২৩৪৫৬৭৮৯'.indexOf(m[0]!)}',
+      );
 bool get bangla => UiLanguage.locale.value.languageCode == 'bn';
 
 class Mark extends StatelessWidget {
@@ -442,7 +446,10 @@ class AppFrame extends StatelessWidget {
                             ),
                     ),
                     if (footer != null) footer!,
-                    if (bottom) BottomBar(tab: tab),
+                    // Hidden while typing: above the keyboard it covers
+                    // the Save button of the field being filled in.
+                    if (bottom && MediaQuery.viewInsetsOf(context).bottom == 0)
+                      BottomBar(tab: tab),
                   ],
                 ),
               ),

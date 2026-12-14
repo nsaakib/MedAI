@@ -24,28 +24,70 @@ const bloodGradient = LinearGradient(
 );
 
 const districts = <String, String>{
-  'Bagerhat': 'বাগেরহাট', 'Bandarban': 'বান্দরবান', 'Barguna': 'বরগুনা',
-  'Barishal': 'বরিশাল', 'Bhola': 'ভোলা', 'Bogura': 'বগুড়া',
-  'Brahmanbaria': 'ব্রাহ্মণবাড়িয়া', 'Chandpur': 'চাঁদপুর',
-  'Chapai Nawabganj': 'চাঁপাইনবাবগঞ্জ', 'Chattogram': 'চট্টগ্রাম',
-  'Chuadanga': 'চুয়াডাঙ্গা', "Cox's Bazar": 'কক্সবাজার', 'Cumilla': 'কুমিল্লা',
-  'Dhaka': 'ঢাকা', 'Dinajpur': 'দিনাজপুর', 'Faridpur': 'ফরিদপুর', 'Feni': 'ফেনী',
-  'Gaibandha': 'গাইবান্ধা', 'Gazipur': 'গাজীপুর', 'Gopalganj': 'গোপালগঞ্জ',
-  'Habiganj': 'হবিগঞ্জ', 'Jamalpur': 'জামালপুর', 'Jashore': 'যশোর',
-  'Jhalokati': 'ঝালকাঠি', 'Jhenaidah': 'ঝিনাইদহ', 'Joypurhat': 'জয়পুরহাট',
-  'Khagrachhari': 'খাগড়াছড়ি', 'Khulna': 'খুলনা', 'Kishoreganj': 'কিশোরগঞ্জ',
-  'Kurigram': 'কুড়িগ্রাম', 'Kushtia': 'কুষ্টিয়া', 'Lakshmipur': 'লক্ষ্মীপুর',
-  'Lalmonirhat': 'লালমনিরহাট', 'Madaripur': 'মাদারীপুর', 'Magura': 'মাগুরা',
-  'Manikganj': 'মানিকগঞ্জ', 'Meherpur': 'মেহেরপুর', 'Moulvibazar': 'মৌলভীবাজার',
-  'Munshiganj': 'মুন্সীগঞ্জ', 'Mymensingh': 'ময়মনসিংহ', 'Naogaon': 'নওগাঁ',
-  'Narail': 'নড়াইল', 'Narayanganj': 'নারায়ণগঞ্জ', 'Narsingdi': 'নরসিংদী',
-  'Natore': 'নাটোর', 'Netrokona': 'নেত্রকোনা', 'Nilphamari': 'নীলফামারী',
-  'Noakhali': 'নোয়াখালী', 'Pabna': 'পাবনা', 'Panchagarh': 'পঞ্চগড়',
-  'Patuakhali': 'পটুয়াখালী', 'Pirojpur': 'পিরোজপুর', 'Rajbari': 'রাজবাড়ী',
-  'Rajshahi': 'রাজশাহী', 'Rangamati': 'রাঙ্গামাটি', 'Rangpur': 'রংপুর',
-  'Satkhira': 'সাতক্ষীরা', 'Shariatpur': 'শরীয়তপুর', 'Sherpur': 'শেরপুর',
-  'Sirajganj': 'সিরাজগঞ্জ', 'Sunamganj': 'সুনামগঞ্জ', 'Sylhet': 'সিলেট',
-  'Tangail': 'টাঙ্গাইল', 'Thakurgaon': 'ঠাকুরগাঁও',
+  'Bagerhat': 'বাগেরহাট',
+  'Bandarban': 'বান্দরবান',
+  'Barguna': 'বরগুনা',
+  'Barishal': 'বরিশাল',
+  'Bhola': 'ভোলা',
+  'Bogura': 'বগুড়া',
+  'Brahmanbaria': 'ব্রাহ্মণবাড়িয়া',
+  'Chandpur': 'চাঁদপুর',
+  'Chapai Nawabganj': 'চাঁপাইনবাবগঞ্জ',
+  'Chattogram': 'চট্টগ্রাম',
+  'Chuadanga': 'চুয়াডাঙ্গা',
+  "Cox's Bazar": 'কক্সবাজার',
+  'Cumilla': 'কুমিল্লা',
+  'Dhaka': 'ঢাকা',
+  'Dinajpur': 'দিনাজপুর',
+  'Faridpur': 'ফরিদপুর',
+  'Feni': 'ফেনী',
+  'Gaibandha': 'গাইবান্ধা',
+  'Gazipur': 'গাজীপুর',
+  'Gopalganj': 'গোপালগঞ্জ',
+  'Habiganj': 'হবিগঞ্জ',
+  'Jamalpur': 'জামালপুর',
+  'Jashore': 'যশোর',
+  'Jhalokati': 'ঝালকাঠি',
+  'Jhenaidah': 'ঝিনাইদহ',
+  'Joypurhat': 'জয়পুরহাট',
+  'Khagrachhari': 'খাগড়াছড়ি',
+  'Khulna': 'খুলনা',
+  'Kishoreganj': 'কিশোরগঞ্জ',
+  'Kurigram': 'কুড়িগ্রাম',
+  'Kushtia': 'কুষ্টিয়া',
+  'Lakshmipur': 'লক্ষ্মীপুর',
+  'Lalmonirhat': 'লালমনিরহাট',
+  'Madaripur': 'মাদারীপুর',
+  'Magura': 'মাগুরা',
+  'Manikganj': 'মানিকগঞ্জ',
+  'Meherpur': 'মেহেরপুর',
+  'Moulvibazar': 'মৌলভীবাজার',
+  'Munshiganj': 'মুন্সীগঞ্জ',
+  'Mymensingh': 'ময়মনসিংহ',
+  'Naogaon': 'নওগাঁ',
+  'Narail': 'নড়াইল',
+  'Narayanganj': 'নারায়ণগঞ্জ',
+  'Narsingdi': 'নরসিংদী',
+  'Natore': 'নাটোর',
+  'Netrokona': 'নেত্রকোনা',
+  'Nilphamari': 'নীলফামারী',
+  'Noakhali': 'নোয়াখালী',
+  'Pabna': 'পাবনা',
+  'Panchagarh': 'পঞ্চগড়',
+  'Patuakhali': 'পটুয়াখালী',
+  'Pirojpur': 'পিরোজপুর',
+  'Rajbari': 'রাজবাড়ী',
+  'Rajshahi': 'রাজশাহী',
+  'Rangamati': 'রাঙ্গামাটি',
+  'Rangpur': 'রংপুর',
+  'Satkhira': 'সাতক্ষীরা',
+  'Shariatpur': 'শরীয়তপুর',
+  'Sherpur': 'শেরপুর',
+  'Sirajganj': 'সিরাজগঞ্জ',
+  'Sunamganj': 'সুনামগঞ্জ',
+  'Sylhet': 'সিলেট',
+  'Tangail': 'টাঙ্গাইল',
+  'Thakurgaon': 'ঠাকুরগাঁও',
 };
 
 String districtName(String d) => bangla ? (districts[d] ?? d) : d;
@@ -54,9 +96,11 @@ String districtName(String d) => bangla ? (districts[d] ?? d) : d;
 String whenText(int epoch) {
   final t = DateTime.fromMillisecondsSinceEpoch(epoch * 1000).toLocal();
   final now = DateTime.now();
-  final day = DateTime(t.year, t.month, t.day)
-      .difference(DateTime(now.year, now.month, now.day))
-      .inDays;
+  final day = DateTime(
+    t.year,
+    t.month,
+    t.day,
+  ).difference(DateTime(now.year, now.month, now.day)).inDays;
   final h = t.hour, m = t.minute.toString().padLeft(2, '0');
   final hour = h % 12 == 0 ? 12 : h % 12;
   final part = h < 4
@@ -70,9 +114,7 @@ String whenText(int epoch) {
       : h < 20
       ? 'সন্ধ্যা'
       : 'রাত';
-  final clock = bangla
-      ? '$part $hour:$m'
-      : '$hour:$m ${h < 12 ? 'AM' : 'PM'}';
+  final clock = bangla ? '$part $hour:$m' : '$hour:$m ${h < 12 ? 'AM' : 'PM'}';
   final date = switch (day) {
     0 => b('আজ', 'Today'),
     1 => b('কাল', 'Tomorrow'),
@@ -215,7 +257,10 @@ class _BloodHomeCardState extends State<BloodHomeCard>
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    b('রক্ত দিয়ে জীবন বাঁচাতে চান?', 'Want to give blood and save a life?'),
+                    b(
+                      'রক্ত দিয়ে জীবন বাঁচাতে চান?',
+                      'Want to give blood and save a life?',
+                    ),
                     style: const TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w800,
@@ -312,7 +357,10 @@ class _RequestCard extends StatelessWidget {
                         promised
                             ? (role == 'donor'
                                   ? b('আপনি রক্ত দেবেন', 'You are giving blood')
-                                  : b('আপনি ব্যাকআপ দাতা', 'You are a backup donor'))
+                                  : b(
+                                      'আপনি ব্যাকআপ দাতা',
+                                      'You are a backup donor',
+                                    ))
                             : digits(
                                 b(
                                   'রক্ত লাগবে · ${r['bags']} ব্যাগ',
@@ -414,7 +462,10 @@ class _BloodHubLiveState extends State<BloodHubLive> {
     return AppFrame(
       back: true,
       title: b('রক্তদান', 'Blood donation'),
-      subtitle: b('রক্ত চান বা দিন, কাছের মানুষের সাথে।', 'Ask for or give blood, close to home.'),
+      subtitle: b(
+        'রক্ত চান বা দিন, কাছের মানুষের সাথে।',
+        'Ask for or give blood, close to home.',
+      ),
       child: RefreshIndicator(
         onRefresh: () => blood.refresh(s.api, force: true),
         child: Column(
@@ -449,7 +500,10 @@ class _BloodHubLiveState extends State<BloodHubLive> {
               note(blood.error!),
             ],
             if (blood.answered.isNotEmpty)
-              section(b('আপনি যেগুলোতে সাড়া দিয়েছেন', 'You answered'), blood.answered),
+              section(
+                b('আপনি যেগুলোতে সাড়া দিয়েছেন', 'You answered'),
+                blood.answered,
+              ),
             if (donor != null)
               section(
                 digits(
@@ -465,15 +519,24 @@ class _BloodHubLiveState extends State<BloodHubLive> {
                 padding: const EdgeInsets.only(top: 4),
                 child: Text(
                   donor['available'] != true
-                      ? b('আপনার রক্তদাতা সেটিং বন্ধ আছে।', 'Your donor alerts are off.')
+                      ? b(
+                          'আপনার রক্তদাতা সেটিং বন্ধ আছে।',
+                          'Your donor alerts are off.',
+                        )
                       : donor['resting'] == true
-                      ? b('শেষ রক্ত দেওয়ার ৩ মাস হয়নি, তাই এখন অনুরোধ দেখানো হচ্ছে না।',
-                          'Less than 3 months since you last gave blood, so requests are hidden for now.')
-                      : b('এখন আপনার গ্রুপের কোনো অনুরোধ নেই।', 'No requests for your group right now.'),
+                      ? b(
+                          'শেষ রক্ত দেওয়ার ৩ মাস হয়নি, তাই এখন অনুরোধ দেখানো হচ্ছে না।',
+                          'Less than 3 months since you last gave blood, so requests are hidden for now.',
+                        )
+                      : b(
+                          'এখন আপনার গ্রুপের কোনো অনুরোধ নেই।',
+                          'No requests for your group right now.',
+                        ),
                   style: const TextStyle(fontSize: 16, color: ink2),
                 ),
               ),
-            if (blood.mine.isNotEmpty) section(b('আমার অনুরোধ', 'My requests'), blood.mine),
+            if (blood.mine.isNotEmpty)
+              section(b('আমার অনুরোধ', 'My requests'), blood.mine),
             gap(20),
           ],
         ),
@@ -563,9 +626,15 @@ class _DonorCard extends StatelessWidget {
                 ),
                 Text(
                   d == null
-                      ? b('চালু করলে আপনার গ্রুপের অনুরোধ পাবেন', 'Turn on to get requests for your group')
+                      ? b(
+                          'চালু করলে আপনার গ্রুপের অনুরোধ পাবেন',
+                          'Turn on to get requests for your group',
+                        )
                       : d['available'] == true
-                      ? b('চালু · ${districtName(d['district'])}', 'On · ${districtName(d['district'])}')
+                      ? b(
+                          'চালু · ${districtName(d['district'])}',
+                          'On · ${districtName(d['district'])}',
+                        )
                       : b('বন্ধ · কোনো খবর আসবে না', 'Off · no alerts'),
                   style: const TextStyle(fontSize: 15, color: ink2),
                 ),
@@ -583,12 +652,19 @@ class _DonorCard extends StatelessWidget {
               }
               try {
                 await Blood.instance.saveDonor(s.api, {
-                  for (final k in ['blood_group', 'district', 'last_donated', 'name', 'phone'])
+                  for (final k in [
+                    'blood_group',
+                    'district',
+                    'last_donated',
+                    'name',
+                    'phone',
+                  ])
                     k: d[k],
                   'available': on,
                 });
               } catch (e) {
-                if (c.mounted) message(c, b('সেভ হয়নি', 'Not saved'), errorText(e));
+                if (c.mounted)
+                  message(c, b('সেভ হয়নি', 'Not saved'), errorText(e));
               }
             },
           ),
@@ -609,7 +685,10 @@ class _RequestRow extends StatelessWidget {
       'closed' => b('বন্ধ', 'Closed'),
       'expired' => b('সময় শেষ', 'Expired'),
       _ => digits(
-        b('${r['donors']}/${r['bags']} জন নিশ্চিত', '${r['donors']}/${r['bags']} confirmed'),
+        b(
+          '${r['donors']}/${r['bags']} জন নিশ্চিত',
+          '${r['donors']}/${r['bags']} confirmed',
+        ),
       ),
     };
     return Padding(
@@ -680,13 +759,17 @@ Widget groupChips(String? value, ValueChanged<String> pick) => Wrap(
       ChoiceChip(
         label: SizedBox(
           width: 40,
-          child: Text(
-            g,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w800,
-              color: g == value ? Colors.white : bloodRed,
+          // "AB+" is wider than the other groups: shrink it, never clip it.
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              g,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+                color: g == value ? Colors.white : bloodRed,
+              ),
             ),
           ),
         ),
@@ -714,8 +797,9 @@ Widget districtPicker(String? value, ValueChanged<String?> pick) =>
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(18)),
       ),
       items: [
-        for (final d in (districts.keys.toList()
-          ..sort((a, z) => districtName(a).compareTo(districtName(z)))))
+        for (final d
+            in (districts.keys.toList()
+              ..sort((a, z) => districtName(a).compareTo(districtName(z)))))
           DropdownMenuItem(value: d, child: Text(districtName(d))),
       ],
       onChanged: pick,
@@ -760,7 +844,11 @@ Future<void> showDonorSetup(BuildContext context) async {
           children: [
             Text(
               b('রক্তদাতার তথ্য', 'Donor details'),
-              style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: navy),
+              style: const TextStyle(
+                fontSize: 26,
+                fontWeight: FontWeight.w800,
+                color: navy,
+              ),
             ),
             gap(4),
             Text(
@@ -771,30 +859,48 @@ Future<void> showDonorSetup(BuildContext context) async {
               style: const TextStyle(fontSize: 15, color: ink2, height: 1.4),
             ),
             gap(16),
-            Text(b('রক্তের গ্রুপ', 'Blood group'),
-                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: navy)),
+            Text(
+              b('রক্তের গ্রুপ', 'Blood group'),
+              style: const TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w700,
+                color: navy,
+              ),
+            ),
             gap(8),
             groupChips(group, (g) => refresh(() => group = g)),
             gap(16),
             districtPicker(district, (v) => refresh(() => district = v)),
             gap(12),
-            TextField(controller: name, decoration: field(b('নাম', 'Name'), icon: Icons.person_outline)),
+            TextField(
+              controller: name,
+              decoration: field(b('নাম', 'Name'), icon: Icons.person_outline),
+            ),
             gap(12),
             TextField(
               controller: phone,
               keyboardType: TextInputType.phone,
-              decoration: field(b('মোবাইল নম্বর', 'Mobile number'), icon: Icons.call_outlined),
+              decoration: field(
+                b('মোবাইল নম্বর', 'Mobile number'),
+                icon: Icons.call_outlined,
+              ),
             ),
             gap(12),
             Material(
               color: soft,
               borderRadius: BorderRadius.circular(18),
               child: ListTile(
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(18),
+                ),
                 leading: const Icon(Icons.event_outlined),
-                title: Text(b('শেষ কবে রক্ত দিয়েছেন?', 'When did you last give blood?')),
+                title: Text(
+                  b('শেষ কবে রক্ত দিয়েছেন?', 'When did you last give blood?'),
+                ),
                 subtitle: Text(
-                  last == null ? b('মনে নেই / কখনো না', "Don't remember / never") : digits(last!),
+                  last == null
+                      ? b('মনে নেই / কখনো না', "Don't remember / never")
+                      : digits(last!),
                   style: const TextStyle(fontSize: 16),
                 ),
                 trailing: last == null
@@ -812,8 +918,10 @@ Future<void> showDonorSetup(BuildContext context) async {
                     initialDate: DateTime.tryParse(last ?? '') ?? now,
                   );
                   if (picked != null) {
-                    refresh(() => last =
-                        '${picked.year}-${picked.month.toString().padLeft(2, '0')}-${picked.day.toString().padLeft(2, '0')}');
+                    refresh(
+                      () => last =
+                          '${picked.year}-${picked.month.toString().padLeft(2, '0')}-${picked.day.toString().padLeft(2, '0')}',
+                    );
                   }
                 },
               ),
@@ -823,29 +931,50 @@ Future<void> showDonorSetup(BuildContext context) async {
               value: available,
               activeTrackColor: bloodRed,
               onChanged: (v) => refresh(() => available = v),
-              title: Text(b('অনুরোধ পেতে চাই', 'Send me requests'),
-                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-              subtitle: Text(b('বন্ধ করলে কোনো খবর আসবে না', 'Off: no alerts at all')),
+              title: Text(
+                b('অনুরোধ পেতে চাই', 'Send me requests'),
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              subtitle: Text(
+                b('বন্ধ করলে কোনো খবর আসবে না', 'Off: no alerts at all'),
+              ),
             ),
             if (error != null)
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
-                child: Text(error!, style: const TextStyle(color: danger, fontSize: 16)),
+                child: Text(
+                  error!,
+                  style: const TextStyle(color: danger, fontSize: 16),
+                ),
               ),
             gap(6),
             FilledButton(
               style: FilledButton.styleFrom(
                 backgroundColor: bloodRed,
                 minimumSize: const Size.fromHeight(56),
-                textStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                textStyle: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
               onPressed: busy
                   ? null
                   : () async {
-                      if (group == null || district == null || name.text.trim().isEmpty ||
-                          !RegExp(r'^\+?[0-9][0-9 -]{5,22}$').hasMatch(phone.text.trim())) {
-                        refresh(() => error = b('গ্রুপ, জেলা, নাম আর সঠিক মোবাইল নম্বর দিন।',
-                            'Choose a group and district, and enter your name and a valid number.'));
+                      if (group == null ||
+                          district == null ||
+                          name.text.trim().isEmpty ||
+                          !RegExp(
+                            r'^\+?[0-9][0-9 -]{5,22}$',
+                          ).hasMatch(phone.text.trim())) {
+                        refresh(
+                          () => error = b(
+                            'গ্রুপ, জেলা, নাম আর সঠিক মোবাইল নম্বর দিন।',
+                            'Choose a group and district, and enter your name and a valid number.',
+                          ),
+                        );
                         return;
                       }
                       refresh(() {
@@ -869,7 +998,9 @@ Future<void> showDonorSetup(BuildContext context) async {
                         });
                       }
                     },
-              child: Text(busy ? b('সেভ হচ্ছে…', 'Saving…') : b('সেভ করুন', 'Save')),
+              child: Text(
+                busy ? b('সেভ হচ্ছে…', 'Saving…') : b('সেভ করুন', 'Save'),
+              ),
             ),
             if (d != null)
               TextButton(
@@ -883,8 +1014,10 @@ Future<void> showDonorSetup(BuildContext context) async {
                           refresh(() => error = errorText(e));
                         }
                       },
-                child: Text(b('রক্তদাতার তালিকা থেকে বের হন', 'Stop being a donor'),
-                    style: const TextStyle(color: danger, fontSize: 16)),
+                child: Text(
+                  b('রক্তদাতার তালিকা থেকে বের হন', 'Stop being a donor'),
+                  style: const TextStyle(color: danger, fontSize: 16),
+                ),
               ),
           ],
         ),
@@ -907,7 +1040,9 @@ class _BloodRequestFormState extends State<BloodRequestForm> {
   String? group, district;
   int bags = 1, whenChoice = 0;
   DateTime? custom;
-  TimeOfDay time = TimeOfDay.fromDateTime(DateTime.now().add(const Duration(hours: 2)));
+  TimeOfDay time = TimeOfDay.fromDateTime(
+    DateTime.now().add(const Duration(hours: 2)),
+  );
   LatLng? pin;
   final hospital = TextEditingController(),
       name = TextEditingController(),
@@ -952,28 +1087,44 @@ class _BloodRequestFormState extends State<BloodRequestForm> {
       if (permission == LocationPermission.denied) {
         permission = await Geolocator.requestPermission();
       }
-      if (permission == LocationPermission.denied || permission == LocationPermission.deniedForever) {
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) {
         throw b('লোকেশনের অনুমতি দিন।', 'Allow location access.');
       }
       final p = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(timeLimit: Duration(seconds: 20)),
+        locationSettings: const LocationSettings(
+          timeLimit: Duration(seconds: 20),
+        ),
       );
       setState(() => pin = LatLng(p.latitude, p.longitude));
     } catch (e) {
-      if (mounted) message(context, b('লোকেশন পাওয়া যায়নি', 'No location'), '$e');
+      if (mounted)
+        message(context, b('লোকেশন পাওয়া যায়নি', 'No location'), '$e');
     }
   }
 
   Future<void> submit() async {
     final s = Scope.of(context);
-    if (group == null || district == null || hospital.text.trim().length < 2 ||
-        name.text.trim().isEmpty || !RegExp(r'^\+?[0-9][0-9 -]{5,22}$').hasMatch(phone.text.trim())) {
-      setState(() => error = b('গ্রুপ, জেলা, হাসপাতাল, নাম আর সঠিক মোবাইল নম্বর দিন।',
-          'Fill in the group, district, hospital, name and a valid number.'));
+    if (group == null ||
+        district == null ||
+        hospital.text.trim().length < 2 ||
+        name.text.trim().isEmpty ||
+        !RegExp(r'^\+?[0-9][0-9 -]{5,22}$').hasMatch(phone.text.trim())) {
+      setState(
+        () => error = b(
+          'গ্রুপ, জেলা, হাসপাতাল, নাম আর সঠিক মোবাইল নম্বর দিন।',
+          'Fill in the group, district, hospital, name and a valid number.',
+        ),
+      );
       return;
     }
     if (neededAt.isBefore(DateTime.now().subtract(const Duration(hours: 1)))) {
-      setState(() => error = b('সময়টা পেরিয়ে গেছে। পরের কোনো সময় দিন।', 'That time has passed.'));
+      setState(
+        () => error = b(
+          'সময়টা পেরিয়ে গেছে। পরের কোনো সময় দিন।',
+          'That time has passed.',
+        ),
+      );
       return;
     }
     setState(() {
@@ -996,13 +1147,26 @@ class _BloodRequestFormState extends State<BloodRequestForm> {
       unawaited(Blood.instance.refresh(s.api, force: true));
       if (!mounted) return;
       final reached = r['reached'] as int? ?? 0;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(digits(reached == 0
-            ? b('এখন আপনার জেলায় এই গ্রুপের কোনো দাতা পাওয়া যায়নি। নতুন দাতা যোগ হলে তারা দেখতে পাবেন।',
-                'No donors of this group in your district yet. New donors will see it.')
-            : b('$reached জন দাতার কাছে পাঠানো হয়েছে।', 'Sent to $reached donors.'))),
-      ));
-      Navigator.of(context).pushReplacementNamed('/blood-request', arguments: r['id']);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            digits(
+              reached == 0
+                  ? b(
+                      'এখন আপনার জেলায় এই গ্রুপের কোনো দাতা পাওয়া যায়নি। নতুন দাতা যোগ হলে তারা দেখতে পাবেন।',
+                      'No donors of this group in your district yet. New donors will see it.',
+                    )
+                  : b(
+                      '$reached জন দাতার কাছে পাঠানো হয়েছে।',
+                      'Sent to $reached donors.',
+                    ),
+            ),
+          ),
+        ),
+      );
+      Navigator.of(
+        context,
+      ).pushReplacementNamed('/blood-request', arguments: r['id']);
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -1015,7 +1179,14 @@ class _BloodRequestFormState extends State<BloodRequestForm> {
 
   Widget label(String text) => Padding(
     padding: const EdgeInsets.only(top: 18, bottom: 8),
-    child: Text(text, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: navy)),
+    child: Text(
+      text,
+      style: const TextStyle(
+        fontSize: 18,
+        fontWeight: FontWeight.w800,
+        color: navy,
+      ),
+    ),
   );
 
   @override
@@ -1043,12 +1214,19 @@ class _BloodRequestFormState extends State<BloodRequestForm> {
           label(b('কত ব্যাগ?', 'How many bags?')),
           Row(
             children: [
-              round(Icons.remove, bags > 1 ? () => setState(() => bags--) : null),
+              round(
+                Icons.remove,
+                bags > 1 ? () => setState(() => bags--) : null,
+              ),
               Expanded(
                 child: Text(
                   digits(b('$bags ব্যাগ', '$bags bag${bags == 1 ? '' : 's'}')),
                   textAlign: TextAlign.center,
-                  style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w900, color: navy),
+                  style: const TextStyle(
+                    fontSize: 28,
+                    fontWeight: FontWeight.w900,
+                    color: navy,
+                  ),
                 ),
               ),
               round(Icons.add, bags < 10 ? () => setState(() => bags++) : null),
@@ -1059,14 +1237,19 @@ class _BloodRequestFormState extends State<BloodRequestForm> {
           gap(10),
           TextField(
             controller: hospital,
-            decoration: field(b('হাসপাতালের নাম', 'Hospital name'), icon: Icons.local_hospital_outlined),
+            decoration: field(
+              b('হাসপাতালের নাম', 'Hospital name'),
+              icon: Icons.local_hospital_outlined,
+            ),
           ),
           gap(10),
           Row(
             children: [
               Expanded(
                 child: OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(50)),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size.fromHeight(50),
+                  ),
                   onPressed: myLocation,
                   icon: const Icon(Icons.my_location),
                   label: Text(b('আমার অবস্থান', 'My location')),
@@ -1075,7 +1258,9 @@ class _BloodRequestFormState extends State<BloodRequestForm> {
               const SizedBox(width: 10),
               Expanded(
                 child: OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(50)),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size.fromHeight(50),
+                  ),
                   onPressed: () async {
                     final p = await Navigator.of(c).push<LatLng>(
                       MaterialPageRoute(builder: (_) => PinPicker(start: pin)),
@@ -1093,17 +1278,27 @@ class _BloodRequestFormState extends State<BloodRequestForm> {
               padding: const EdgeInsets.only(top: 6),
               child: Text(
                 b('✓ ম্যাপে জায়গা দেওয়া হয়েছে', '✓ Place set on the map'),
-                style: const TextStyle(fontSize: 15, color: ok, fontWeight: FontWeight.w700),
+                style: const TextStyle(
+                  fontSize: 15,
+                  color: ok,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
           label(b('কখন লাগবে?', 'When?')),
           Wrap(
             spacing: 8,
             children: [
-              for (final (i, text) in [b('আজ', 'Today'), b('কাল', 'Tomorrow'), b('অন্য দিন', 'Other day')].indexed)
+              for (final (i, text) in [
+                b('আজ', 'Today'),
+                b('কাল', 'Tomorrow'),
+                b('অন্য দিন', 'Other day'),
+              ].indexed)
                 ChoiceChip(
                   label: Text(
-                    i == 2 && custom != null && whenChoice == 2 ? digits('${custom!.day}/${custom!.month}') : text,
+                    i == 2 && custom != null && whenChoice == 2
+                        ? digits('${custom!.day}/${custom!.month}')
+                        : text,
                     style: TextStyle(
                       fontSize: 17,
                       fontWeight: FontWeight.w700,
@@ -1138,8 +1333,14 @@ class _BloodRequestFormState extends State<BloodRequestForm> {
               leading: const Icon(Icons.schedule),
               title: Text(b('সময়', 'Time')),
               trailing: Text(
-                whenText(neededAt.millisecondsSinceEpoch ~/ 1000).split(' ').skip(1).join(' '),
-                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: navy),
+                whenText(
+                  neededAt.millisecondsSinceEpoch ~/ 1000,
+                ).split(' ').skip(1).join(' '),
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                  color: navy,
+                ),
               ),
               onTap: () async {
                 final t = await showTimePicker(context: c, initialTime: time);
@@ -1148,41 +1349,61 @@ class _BloodRequestFormState extends State<BloodRequestForm> {
             ),
           ),
           label(b('যোগাযোগ', 'Contact')),
-          TextField(controller: name, decoration: field(b('নাম', 'Name'), icon: Icons.person_outline)),
+          TextField(
+            controller: name,
+            decoration: field(b('নাম', 'Name'), icon: Icons.person_outline),
+          ),
           gap(10),
           TextField(
             controller: phone,
             keyboardType: TextInputType.phone,
-            decoration: field(b('মোবাইল নম্বর', 'Mobile number'), icon: Icons.call_outlined),
+            decoration: field(
+              b('মোবাইল নম্বর', 'Mobile number'),
+              icon: Icons.call_outlined,
+            ),
           ),
           gap(10),
           TextField(
             controller: noteInput,
             maxLength: 300,
             maxLines: 2,
-            decoration: field(b('আরও কিছু (ঐচ্ছিক)', 'Anything else (optional)'),
-                hint: b('যেমন: রোগীর অপারেশন, ৩ তলা', 'e.g. surgery, 3rd floor')),
+            decoration: field(
+              b('আরও কিছু (ঐচ্ছিক)', 'Anything else (optional)'),
+              hint: b('যেমন: রোগীর অপারেশন, ৩ তলা', 'e.g. surgery, 3rd floor'),
+            ),
           ),
           Text(
-            b('আপনার নম্বর এই গ্রুপের দাতারা দেখতে পাবেন, যাতে ফোন করতে পারেন।',
-                'Donors of this group will see your number so they can call.'),
+            b(
+              'আপনার নম্বর এই গ্রুপের দাতারা দেখতে পাবেন, যাতে ফোন করতে পারেন।',
+              'Donors of this group will see your number so they can call.',
+            ),
             style: const TextStyle(fontSize: 14, color: ink2),
           ),
           if (error != null)
             Padding(
               padding: const EdgeInsets.only(top: 10),
-              child: Text(error!, style: const TextStyle(color: danger, fontSize: 16)),
+              child: Text(
+                error!,
+                style: const TextStyle(color: danger, fontSize: 16),
+              ),
             ),
           gap(16),
           FilledButton.icon(
             style: FilledButton.styleFrom(
               backgroundColor: bloodRed,
               minimumSize: const Size.fromHeight(58),
-              textStyle: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
+              textStyle: const TextStyle(
+                fontSize: 19,
+                fontWeight: FontWeight.w800,
+              ),
             ),
             onPressed: busy ? null : submit,
             icon: const Icon(Icons.send_rounded),
-            label: Text(busy ? b('পাঠানো হচ্ছে…', 'Sending…') : b('দাতাদের কাছে পাঠান', 'Send to donors')),
+            label: Text(
+              busy
+                  ? b('পাঠানো হচ্ছে…', 'Sending…')
+                  : b('দাতাদের কাছে পাঠান', 'Send to donors'),
+            ),
           ),
           gap(24),
         ],
@@ -1219,15 +1440,17 @@ class _PinPickerState extends State<PinPicker> {
           userAgentPackageName: 'bd.medai.patient',
         ),
         if (pin != null)
-          MarkerLayer(markers: [
-            Marker(
-              point: pin!,
-              width: 48,
-              height: 48,
-              alignment: Alignment.topCenter,
-              child: const Icon(Icons.location_on, color: bloodRed, size: 48),
-            ),
-          ]),
+          MarkerLayer(
+            markers: [
+              Marker(
+                point: pin!,
+                width: 48,
+                height: 48,
+                alignment: Alignment.topCenter,
+                child: const Icon(Icons.location_on, color: bloodRed, size: 48),
+              ),
+            ],
+          ),
       ],
     ),
     bottomNavigationBar: SafeArea(
@@ -1237,7 +1460,10 @@ class _PinPickerState extends State<PinPicker> {
           style: FilledButton.styleFrom(
             backgroundColor: bloodRed,
             minimumSize: const Size.fromHeight(56),
-            textStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+            textStyle: const TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w800,
+            ),
           ),
           onPressed: pin == null ? null : () => Navigator.pop(context, pin),
           child: Text(b('এই জায়গা', 'Use this place')),
@@ -1269,7 +1495,9 @@ class _BloodRequestDetailState extends State<BloodRequestDetail> {
 
   Future<void> load() async {
     try {
-      final got = await Scope.of(context).api.request('GET', '/blood/requests/${widget.id}');
+      final got = await Scope.of(
+        context,
+      ).api.request('GET', '/blood/requests/${widget.id}');
       if (mounted) setState(() => r = Map<String, dynamic>.from(got));
     } catch (e) {
       if (mounted) setState(() => error = errorText(e));
@@ -1280,7 +1508,11 @@ class _BloodRequestDetailState extends State<BloodRequestDetail> {
     final s = Scope.of(context);
     setState(() => busy = true);
     try {
-      final got = await s.api.request(method, '/blood/requests/${widget.id}$path', body);
+      final got = await s.api.request(
+        method,
+        '/blood/requests/${widget.id}$path',
+        body,
+      );
       if (mounted) setState(() => r = Map<String, dynamic>.from(got));
       unawaited(Blood.instance.refresh(s.api, force: true));
     } catch (e) {
@@ -1295,10 +1527,19 @@ class _BloodRequestDetailState extends State<BloodRequestDetail> {
         context: context,
         builder: (d) => AlertDialog(
           title: Text(title),
-          content: Text(text, style: const TextStyle(fontSize: 16, height: 1.4)),
+          content: Text(
+            text,
+            style: const TextStyle(fontSize: 16, height: 1.4),
+          ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(d, false), child: Text(b('না', 'No'))),
-            TextButton(onPressed: () => Navigator.pop(d, true), child: Text(b('হ্যাঁ', 'Yes'))),
+            TextButton(
+              onPressed: () => Navigator.pop(d, false),
+              child: Text(b('না', 'No')),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(d, true),
+              child: Text(b('হ্যাঁ', 'Yes')),
+            ),
           ],
         ),
       ) ==
@@ -1309,8 +1550,14 @@ class _BloodRequestDetailState extends State<BloodRequestDetail> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(digits('$text  $got/$want'),
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: navy)),
+        Text(
+          digits('$text  $got/$want'),
+          style: const TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w700,
+            color: navy,
+          ),
+        ),
         gap(4),
         ClipRRect(
           borderRadius: BorderRadius.circular(6),
@@ -1325,32 +1572,55 @@ class _BloodRequestDetailState extends State<BloodRequestDetail> {
     ),
   );
 
-  Widget person(String who, String name, String phone, {String? tag}) => Container(
-    margin: const EdgeInsets.only(bottom: 8),
-    padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
-    decoration: BoxDecoration(color: soft, borderRadius: BorderRadius.circular(18)),
-    child: Row(
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(who, style: const TextStyle(fontSize: 14, color: ink2)),
-              Text(name, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: navy)),
-              Text(digits(phone), style: const TextStyle(fontSize: 16, color: navy)),
-              if (tag != null) Pill(tag, color: tag.contains('ব্যাকআপ') || tag.contains('Backup') ? Colors.orange : ok),
-            ],
-          ),
+  Widget person(String who, String name, String phone, {String? tag}) =>
+      Container(
+        margin: const EdgeInsets.only(bottom: 8),
+        padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
+        decoration: BoxDecoration(
+          color: soft,
+          borderRadius: BorderRadius.circular(18),
         ),
-        IconButton.filled(
-          style: IconButton.styleFrom(backgroundColor: ok, minimumSize: const Size(54, 54)),
-          onPressed: () => callNumber(phone),
-          icon: const Icon(Icons.call, color: Colors.white),
-          tooltip: b('ফোন করুন', 'Call'),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(who, style: const TextStyle(fontSize: 14, color: ink2)),
+                  Text(
+                    name,
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      color: navy,
+                    ),
+                  ),
+                  Text(
+                    digits(phone),
+                    style: const TextStyle(fontSize: 16, color: navy),
+                  ),
+                  if (tag != null)
+                    Pill(
+                      tag,
+                      color: tag.contains('ব্যাকআপ') || tag.contains('Backup')
+                          ? Colors.orange
+                          : ok,
+                    ),
+                ],
+              ),
+            ),
+            IconButton.filled(
+              style: IconButton.styleFrom(
+                backgroundColor: ok,
+                minimumSize: const Size(54, 54),
+              ),
+              onPressed: () => callNumber(phone),
+              icon: const Icon(Icons.call, color: Colors.white),
+              tooltip: b('ফোন করুন', 'Call'),
+            ),
+          ],
         ),
-      ],
-    ),
-  );
+      );
 
   @override
   Widget build(BuildContext c) {
@@ -1361,7 +1631,10 @@ class _BloodRequestDetailState extends State<BloodRequestDetail> {
         title: b('রক্তের অনুরোধ', 'Blood request'),
         child: error != null
             ? note(error!)
-            : const Padding(padding: EdgeInsets.all(40), child: Center(child: CircularProgressIndicator())),
+            : const Padding(
+                padding: EdgeInsets.all(40),
+                child: Center(child: CircularProgressIndicator()),
+              ),
       );
     }
     final open = ['open', 'full'].contains(r['status']);
@@ -1391,17 +1664,35 @@ class _BloodRequestDetailState extends State<BloodRequestDetail> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          digits(b('${r['bags']} ব্যাগ লাগবে', '${r['bags']} bag${r['bags'] == 1 ? '' : 's'} needed')),
-                          style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: open ? Colors.white : navy),
+                          digits(
+                            b(
+                              '${r['bags']} ব্যাগ লাগবে',
+                              '${r['bags']} bag${r['bags'] == 1 ? '' : 's'} needed',
+                            ),
+                          ),
+                          style: TextStyle(
+                            fontSize: 24,
+                            fontWeight: FontWeight.w900,
+                            color: open ? Colors.white : navy,
+                          ),
                         ),
                         Text(
                           whenText(r['needed_by']),
-                          style: TextStyle(fontSize: 17, color: open ? Colors.white : ink2),
+                          style: TextStyle(
+                            fontSize: 17,
+                            color: open ? Colors.white : ink2,
+                          ),
                         ),
                         if (!open)
                           Text(
-                            r['status'] == 'closed' ? b('বন্ধ করা হয়েছে', 'Closed') : b('সময় শেষ', 'Expired'),
-                            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: danger),
+                            r['status'] == 'closed'
+                                ? b('বন্ধ করা হয়েছে', 'Closed')
+                                : b('সময় শেষ', 'Expired'),
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                              color: danger,
+                            ),
                           ),
                       ],
                     ),
@@ -1410,8 +1701,18 @@ class _BloodRequestDetailState extends State<BloodRequestDetail> {
               ),
             ),
             gap(16),
-            progress(b('নিশ্চিত দাতা', 'Confirmed donors'), r['donors'], r['bags'], bloodRed),
-            progress(b('ব্যাকআপ', 'Backups'), r['backups'], r['backups_wanted'], Colors.orange),
+            progress(
+              b('নিশ্চিত দাতা', 'Confirmed donors'),
+              r['donors'],
+              r['bags'],
+              bloodRed,
+            ),
+            progress(
+              b('ব্যাকআপ', 'Backups'),
+              r['backups'],
+              r['backups_wanted'],
+              Colors.orange,
+            ),
             gap(6),
             Material(
               color: Colors.white,
@@ -1431,21 +1732,32 @@ class _BloodRequestDetailState extends State<BloodRequestDetail> {
                         Expanded(
                           child: Text(
                             '${r['hospital']}\n${districtName(r['district'])}',
-                            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: navy),
+                            style: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w700,
+                              color: navy,
+                            ),
                           ),
                         ),
                       ],
                     ),
                     if ('${r['note']}'.isNotEmpty) ...[
                       gap(8),
-                      Text('${r['note']}', style: const TextStyle(fontSize: 16, color: ink2)),
+                      Text(
+                        '${r['note']}',
+                        style: const TextStyle(fontSize: 16, color: ink2),
+                      ),
                     ],
                     gap(10),
                     OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(50)),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size.fromHeight(50),
+                      ),
                       onPressed: () => openInMaps(r),
                       icon: const Icon(Icons.map_outlined),
-                      label: Text(b('Google Maps-এ দেখুন', 'Open in Google Maps')),
+                      label: Text(
+                        b('Google Maps-এ দেখুন', 'Open in Google Maps'),
+                      ),
                     ),
                   ],
                 ),
@@ -1453,21 +1765,34 @@ class _BloodRequestDetailState extends State<BloodRequestDetail> {
             ),
             gap(12),
             if (!mine)
-              person(b('যিনি রক্ত চেয়েছেন', 'Asked by'), r['requester']['name'], r['requester']['phone']),
+              person(
+                b('যিনি রক্ত চেয়েছেন', 'Asked by'),
+                r['requester']['name'],
+                r['requester']['phone'],
+              ),
             if (mine) ...[
               Text(
                 b('যারা সাড়া দিয়েছেন', 'Who answered'),
-                style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: navy),
+                style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                  color: navy,
+                ),
               ),
               gap(8),
               if ((r['responders'] as List? ?? []).isEmpty)
                 Text(
-                  b('এখনো কেউ সাড়া দেননি। দাতারা খবর পেয়েছেন।', 'No one yet. Donors have been told.'),
+                  b(
+                    'এখনো কেউ সাড়া দেননি। দাতারা খবর পেয়েছেন।',
+                    'No one yet. Donors have been told.',
+                  ),
                   style: const TextStyle(fontSize: 16, color: ink2),
                 ),
               for (final p in (r['responders'] as List? ?? []).cast<Map>())
                 person(
-                  p['role'] == 'donor' ? b('দাতা', 'Donor') : b('ব্যাকআপ', 'Backup'),
+                  p['role'] == 'donor'
+                      ? b('দাতা', 'Donor')
+                      : b('ব্যাকআপ', 'Backup'),
                   '${p['name']}',
                   '${p['phone']}',
                 ),
@@ -1478,9 +1803,14 @@ class _BloodRequestDetailState extends State<BloodRequestDetail> {
                 style: FilledButton.styleFrom(
                   backgroundColor: bloodRed,
                   minimumSize: const Size.fromHeight(58),
-                  textStyle: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
+                  textStyle: const TextStyle(
+                    fontSize: 19,
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
-                onPressed: busy || r['status'] == 'full' ? null : () => act('POST', '/respond', {'role': 'donor'}),
+                onPressed: busy || r['status'] == 'full'
+                    ? null
+                    : () => act('POST', '/respond', {'role': 'donor'}),
                 icon: const Icon(Icons.favorite),
                 label: Text(b('আমি রক্ত দেব', 'I will give blood')),
               ),
@@ -1489,23 +1819,39 @@ class _BloodRequestDetailState extends State<BloodRequestDetail> {
                 style: OutlinedButton.styleFrom(
                   minimumSize: const Size.fromHeight(54),
                   foregroundColor: navy,
-                  textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+                  textStyle: const TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
-                onPressed: busy || r['status'] == 'full' ? null : () => act('POST', '/respond', {'role': 'backup'}),
+                onPressed: busy || r['status'] == 'full'
+                    ? null
+                    : () => act('POST', '/respond', {'role': 'backup'}),
                 child: Text(b('ব্যাকআপ হিসেবে থাকব', 'Be a backup')),
               ),
             ],
             if (role != null && open) ...[
               Container(
                 padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(color: const Color(0xFFEAF8F2), borderRadius: BorderRadius.circular(18)),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFEAF8F2),
+                  borderRadius: BorderRadius.circular(18),
+                ),
                 child: Text(
                   role == 'donor'
-                      ? b('ধন্যবাদ! আপনি রক্ত দেবেন। হাসপাতালে যাওয়ার আগে ফোন করে নিন।',
-                          'Thank you! You are giving blood. Call before you go.')
-                      : b('ধন্যবাদ! আপনি ব্যাকআপ। কোনো দাতা না আসতে পারলে আপনাকে জানানো হবে।',
-                          'Thank you! You are a backup. You will be told if a donor cannot come.'),
-                  style: const TextStyle(fontSize: 16, color: navy, height: 1.4),
+                      ? b(
+                          'ধন্যবাদ! আপনি রক্ত দেবেন। হাসপাতালে যাওয়ার আগে ফোন করে নিন।',
+                          'Thank you! You are giving blood. Call before you go.',
+                        )
+                      : b(
+                          'ধন্যবাদ! আপনি ব্যাকআপ। কোনো দাতা না আসতে পারলে আপনাকে জানানো হবে।',
+                          'Thank you! You are a backup. You will be told if a donor cannot come.',
+                        ),
+                  style: const TextStyle(
+                    fontSize: 16,
+                    color: navy,
+                    height: 1.4,
+                  ),
                 ),
               ),
               gap(10),
@@ -1514,13 +1860,21 @@ class _BloodRequestDetailState extends State<BloodRequestDetail> {
                   minimumSize: const Size.fromHeight(54),
                   foregroundColor: danger,
                   side: const BorderSide(color: Color(0xFFF2B8B5)),
-                  textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+                  textStyle: const TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
                 onPressed: busy
                     ? null
                     : () async {
-                        if (await confirm(b('আসতে পারছেন না?', "Can't come?"),
-                            b('আপনার জায়গা অন্য দাতাকে দেওয়া হবে।', 'Your place will go to another donor.'))) {
+                        if (await confirm(
+                          b('আসতে পারছেন না?', "Can't come?"),
+                          b(
+                            'আপনার জায়গা অন্য দাতাকে দেওয়া হবে।',
+                            'Your place will go to another donor.',
+                          ),
+                        )) {
                           await act('DELETE', '/respond');
                         }
                       },
@@ -1532,26 +1886,41 @@ class _BloodRequestDetailState extends State<BloodRequestDetail> {
                 style: FilledButton.styleFrom(
                   backgroundColor: ok,
                   minimumSize: const Size.fromHeight(56),
-                  textStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                  textStyle: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
                 onPressed: busy
                     ? null
                     : () async {
-                        if (await confirm(b('রক্ত পেয়েছেন?', 'Got the blood?'),
-                            b('অনুরোধটি বন্ধ হবে, দাতাদের কাছ থেকে সরে যাবে।', 'The request closes for everyone.'))) {
+                        if (await confirm(
+                          b('রক্ত পেয়েছেন?', 'Got the blood?'),
+                          b(
+                            'অনুরোধটি বন্ধ হবে, দাতাদের কাছ থেকে সরে যাবে।',
+                            'The request closes for everyone.',
+                          ),
+                        )) {
                           await act('POST', '/close');
                         }
                       },
                 icon: const Icon(Icons.check_circle_outline),
-                label: Text(b('রক্ত পেয়েছি, বন্ধ করুন', 'Got it, close request')),
+                label: Text(
+                  b('রক্ত পেয়েছি, বন্ধ করুন', 'Got it, close request'),
+                ),
               ),
             if (!mine)
               TextButton(
                 onPressed: busy
                     ? null
                     : () async {
-                        if (await confirm(b('ভুয়া অনুরোধ?', 'Fake request?'),
-                            b('এই অনুরোধটি রিপোর্ট করবেন?', 'Report this request?'))) {
+                        if (await confirm(
+                          b('ভুয়া অনুরোধ?', 'Fake request?'),
+                          b(
+                            'এই অনুরোধটি রিপোর্ট করবেন?',
+                            'Report this request?',
+                          ),
+                        )) {
                           try {
                             await Scope.of(context).api.request(
                               'POST',
@@ -1561,12 +1930,19 @@ class _BloodRequestDetailState extends State<BloodRequestDetail> {
                           } catch (_) {}
                           if (mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text(b('রিপোর্ট করা হয়েছে।', 'Reported.'))),
+                              SnackBar(
+                                content: Text(
+                                  b('রিপোর্ট করা হয়েছে।', 'Reported.'),
+                                ),
+                              ),
                             );
                           }
                         }
                       },
-                child: Text(b('রিপোর্ট করুন', 'Report'), style: const TextStyle(color: ink2)),
+                child: Text(
+                  b('রিপোর্ট করুন', 'Report'),
+                  style: const TextStyle(color: ink2),
+                ),
               ),
             gap(24),
           ],

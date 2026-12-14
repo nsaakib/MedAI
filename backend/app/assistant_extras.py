@@ -119,7 +119,9 @@ def general_answer(question, previous, language):
             'prescribe or name doses, and do not tell anyone to start or stop a medicine. When symptoms could be '
             'serious, say clearly which warning signs need urgent care (call 999 or go to the nearest hospital). '
             'Suggest which kind of doctor to see when useful. If you are not sure, say so. '
-            'If the question is not about health or this app, briefly say you can help with health questions.\n'
+            'If the question is not about health or this app, briefly say you can help with health questions. '
+            'The user may write Bangla in English letters (Banglish, e.g. "matha betha korche ki korbo"); '
+            'understand it as Bangla.\n'
             + FORMAT + '\n' +
             ('Write in Bengali script (বাংলা).' if bn else 'Write in English.'))},
     ]
@@ -132,6 +134,23 @@ def general_answer(question, previous, language):
     except HTTPException as exc:
         return (('এখন AI উত্তর দিতে পারছে না। একটু পরে আবার চেষ্টা করুন। ' if bn
                  else 'The AI cannot answer right now. Please try again shortly. ') + str(exc.detail))
+
+
+def translate(answer, language):
+    """The previous answer again in the language the user asked for."""
+    bn = language == 'bn'
+    prompt = [
+        {'role': 'system', 'content': (
+            'Translate the assistant message into ' + ('Bengali script (বাংলা)' if bn else 'English') +
+            '. Keep the meaning, headings, lists, numbers, medicine names, test names and units exactly. '
+            'Do not add or remove advice. Return only the translation.')},
+        {'role': 'user', 'content': answer[:6000]},
+    ]
+    try:
+        return complete(prompt)
+    except HTTPException as exc:
+        return (('এখন অনুবাদ করা গেল না। একটু পরে আবার চেষ্টা করুন। ' if bn
+                 else 'Could not translate right now. Please try again shortly. ') + str(exc.detail))
 
 
 _INFO = re.compile(r'^\s*(how|what|why|which|can i|should i|is it|tips?)\b|\?\s*$|'

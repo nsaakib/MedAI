@@ -7,6 +7,7 @@ import '../models.dart';
 import '../services/medicine_schedule.dart';
 import '../services/dose_tracking.dart';
 import 'today_doses.dart';
+import '../services/dose_alarm_bridge.dart';
 
 List<Medicine> medicinesInSection(AppState s, int index) => [
   for (final m in s.medicines)
@@ -109,6 +110,7 @@ class MedicineHomeSections extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const TodayDoseGroups(),
+        if (hasToday) const ShowOverAppsNote(),
         if (!hasToday)
           Padding(
             padding: const EdgeInsets.only(bottom: 10),
@@ -249,6 +251,97 @@ class MedicineHomeSections extends StatelessWidget {
           },
         ),
       ],
+    );
+  }
+}
+
+/// Android opens the round alarm while the phone is in use only for apps
+/// allowed to "display over other apps". Asks once, on Home, until it is on.
+class ShowOverAppsNote extends StatefulWidget {
+  const ShowOverAppsNote({super.key});
+  @override
+  State<ShowOverAppsNote> createState() => _ShowOverAppsNoteState();
+}
+
+class _ShowOverAppsNoteState extends State<ShowOverAppsNote>
+    with WidgetsBindingObserver {
+  bool allowed = true;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    check();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) check();
+  }
+
+  Future<void> check() async {
+    final ok = await DoseAlarmBridge.canShowOverApps();
+    if (mounted && ok != allowed) setState(() => allowed = ok);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (allowed) return const SizedBox.shrink();
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF4E0),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: const Color(0xFFFFD49A), width: 1.5),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.alarm, color: Color(0xFFB45F06), size: 28),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  tr('Show the alarm while you use the phone'),
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                    color: navy,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          gap(6),
+          Text(
+            tr(
+              'Turn on "Display over other apps" for Med.ai. Then the big Taken button opens even when the screen is on.',
+            ),
+            style: const TextStyle(fontSize: 16, color: ink2, height: 1.4),
+          ),
+          gap(10),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: blue,
+              minimumSize: const Size.fromHeight(50),
+              textStyle: const TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            onPressed: DoseAlarmBridge.openShowOverApps,
+            child: Text(tr('Turn on')),
+          ),
+        ],
+      ),
     );
   }
 }

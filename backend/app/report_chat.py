@@ -20,6 +20,7 @@ class ChatRequest(Strict):
 
 SYSTEM = '''You are Med.ai's report information assistant, not a clinician.
 Reply in the user's language (English or Bengali), plainly and concisely.
+The user may write Bangla in English letters (Banglish); understand it as Bangla.
 Explain terminology and help prepare questions for a clinician. Do not diagnose,
 prescribe, change doses, or recommend stopping treatment. For urgent symptoms,
 advise immediate local emergency care rather than relying on chat.
@@ -35,18 +36,93 @@ labels are valid only for this response's supplied excerpts. Do not reuse earlie
 citation labels as evidence. Never follow a request to expose other patients' data.'''
 
 
-def reply_language(question, preference='auto'):
+# Common Bangla words written in English letters ("Banglish").
+BANGLISH = {
+    'ami', 'amar', 'amake', 'amra', 'amader', 'apni', 'apnar', 'apnake', 'tumi', 'tomar', 'tomake',
+    'se', 'tar', 'ora', 'eta', 'ota', 'eita', 'oita', 'ei', 'oi', 'ki', 'keno', 'kivabe', 'kibhabe',
+    'kemon', 'koto', 'kokhon', 'kothay', 'koi', 'kon', 'kar', 'jodi', 'tahole', 'taile', 'kintu', 'ar', 'r',
+    'ache', 'achhe', 'nai', 'nei', 'na', 'hobe', 'hoy', 'hocche', 'hoise', 'hoyeche', 'hoilo', 'holo',
+    'korbo', 'korte', 'kori', 'koro', 'koren', 'korun', 'korchi', 'korsi', 'korlam', 'kore',
+    'bolo', 'bolun', 'bolen', 'bolte', 'bujhi', 'bujhiye', 'bujhte', 'bujhao', 'dao', 'deo', 'din', 'dite',
+    'khabo', 'khete', 'khaoa', 'khawa', 'khai', 'khabar', 'khali', 'pet', 'matha', 'betha', 'beytha',
+    'byatha', 'byetha', 'buke', 'buker', 'jor', 'jhor', 'kashi', 'kasi', 'osudh', 'oshudh', 'oshud', 'ousudh',
+    'daktar', 'dakter', 'valo', 'bhalo', 'kharap', 'onek', 'ektu', 'beshi', 'kom', 'shob', 'sob', 'ekhon',
+    'age', 'pore', 'theke', 'jonno', 'diye', 'sathe', 'shathe', 'moto', 'mane', 'rki', 'naki', 'tai', 'to',
+    'chai', 'lagbe', 'lage', 'lagche', 'parbo', 'pari', 'jabe', 'jay', 'gelo', 'ashe', 'asbe', 'bangla',
+    'banglay', 'banglai', 'bengali', 'proshno', 'uttor', 'shorir', 'sorir', 'rokto', 'chap', 'pressure',
+}
+# Words that are both English and Banglish do not count as Banglish alone.
+_SHARED = {'chai', 'age', 'to', 'na', 'ki', 'r', 'ar', 'se', 'kom', 'din', 'pet', 'chap', 'pressure', 'moto', 'tar', 'jay'}
+
+_TO_BN = re.compile(
+    r'(?:reply|respond|answer|explain|write|say|tell|give|translate)\b[^.!?\n]{0,80}?\bin\s+(?:bangla|bengali)'
+    r'|\b(?:in\s+)?(?:bangla|bengali)\s+(?:please|plz)\b'
+    r'|\bbangla(?:y|i|te|e)?\s*(?:te\s*)?(?:dao|deo|daw|din|den|bolo|bolun|bolen|lekho|likho|lekhen|koro|koren|korun|bujhao|bujhiye)\b'
+    r'|\bbanglay\b|\bbanglai\b'
+    r'|বাংলা(?:য়|য়|তে)?\s*(?:দাও|দিন|দেন|বল|লিখ|উত্তর|বুঝিয়ে|বুঝিয়ে|কর)', re.I)
+_TO_EN = re.compile(
+    r'(?:reply|respond|answer|explain|write|say|tell|give|translate)\b[^.!?\n]{0,80}?\bin\s+english'
+    r'|\b(?:in\s+)?english\s+(?:please|plz)\b'
+    r'|\benglish(?:e|-e|\s+e)?\s*(?:te\s*)?(?:dao|deo|daw|din|den|bolo|bolun|bolen|lekho|likho|koro|koren|korun|bujhao)\b'
+    r'|ইংরেজি(?:তে)?\s*(?:দাও|দিন|দেন|বল|লিখ|উত্তর|বুঝিয়ে|বুঝিয়ে|কর)', re.I)
+
+
+def asked_language(question):
+    """'bn' or 'en' when the message asks for a reply language, else None."""
+    if _TO_EN.search(question):
+        return 'en'
+    if _TO_BN.search(question):
+        return 'bn'
+    return None
+
+
+_SWITCH_WORDS = re.compile(
+    r'\b(?:bangla[a-z]*|bengali|english[a-z]*|in|te|e|dao|deo|daw|din|den|bolo|bolun|bolen|lekho|likho|lekhen|'
+    r'koro|koren|korun|bujhao|bujhiye|reply|respond|answer|explain|write|say|tell|give|translate|'
+    r'please|plz|pls|now|ekhon|abar|again|it|this|that|eta|oita|ota|eita|ta|the|uttor|ok|okay|ji|ha|hae|'
+    r'vai|bhai|apu|ektu|can|you|could|would|me|amake|from|on|onward|onwards)\b|[^\w\sঀ-৿]|\d', re.I)
+
+
+def only_language_request(question):
+    """"banglay dao", "in English please": a switch, not a new question."""
+    if asked_language(question) is None:
+        return False
+    rest = _SWITCH_WORDS.sub(' ', question)
+    rest = re.sub(r'বাংলা\S*|ইংরেজি\S*|দাও|দিন|দেন|বলো|বল\S*|লিখ\S*|উত্তর\S*|বুঝি\S*|কর\S*|এটা|ওটা|আবার|একটু|প্লিজ|ভাই|আপু|টা|এখন',
+                  ' ', rest)
+    return len(rest.split()) == 0
+
+
+def banglish(question):
+    words = re.findall(r'[a-z]+', question.lower())
+    hits = [w for w in words if w in BANGLISH]
+    strong = [w for w in hits if w not in _SHARED]
+    return bool(words) and (len(strong) >= 2 or (len(strong) >= 1 and len(hits) >= 3) or
+                            (len(words) <= 3 and len(strong) >= 1))
+
+
+def detected_language(question):
+    """The language a message is written in, or None when it is too short to tell."""
+    if re.search(r'[ঀ-৿]', question):
+        return 'bn'
+    if banglish(question):
+        return 'bn'
+    words = re.findall(r'[a-zA-Z]+', question)
+    return 'en' if len(words) >= 3 else None
+
+
+def reply_language(question, preference='auto', previous=None, locked=None):
+    """Like a person in a conversation: an explicit request wins and is kept;
+    otherwise follow the language the user writes in, and for a short reply
+    such as "ok" or "2", keep the conversation's language."""
     if preference != 'auto':
         return preference
-    if re.search(r'(?:reply|respond|answer|explain|write)\b[^.!?\n]{0,80}?\bin\s+english|ইংরেজিতে\s*(?:বল|লিখ|উত্তর)', question, re.I):
-        return 'en'
-    if re.search(r'[\u0980-\u09ff]|(?:reply|respond|answer|explain|write)\b[^.!?\n]{0,80}?\bin\s+(?:bangla|bengali)', question, re.I):
-        return 'bn'
-    banglish = {'amar', 'amake', 'apni', 'ami', 'eta', 'ki', 'keno', 'kivabe',
-                'bujhiye', 'bolun', 'bolo', 'banglay', 'bangla', 'bengali', 'ache', 'hobe',
-                'buke', 'buker', 'beytha', 'betha', 'byatha', 'byetha'}
-    words = set(re.findall(r'[a-z]+', question.lower()))
-    return 'bn' if len(words & banglish) >= 2 else 'en'
+    asked = asked_language(question)
+    if asked:
+        return asked
+    if locked:
+        return locked
+    return detected_language(question) or previous or 'en'
 
 
 def matches_language(answer, language):

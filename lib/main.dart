@@ -205,7 +205,12 @@ class MedAiApp extends StatelessWidget {
             '/quantities' => const PurchaseFlowLive(
               step: PurchaseStep.quantities,
             ),
-            '/basket' => const PurchaseFlowLive(step: PurchaseStep.basket),
+            '/basket' => PurchaseFlowLive(
+              step: PurchaseStep.basket,
+              only: settings.arguments is List
+                  ? {for (final id in settings.arguments as List) '$id'}
+                  : null,
+            ),
             '/reminders' => const RemindersLive(),
             '/records' ||
             '/history' => RecordsLive(history: settings.name == '/history'),

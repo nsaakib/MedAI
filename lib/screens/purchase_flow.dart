@@ -12,12 +12,16 @@ import 'bulk_prices.dart';
 import 'arogga_cart.dart';
 import 'workspace.dart';
 import 'brand_choices.dart';
+import 'price_lookup.dart';
 
 enum PurchaseStep { prices, total, budget, result, quantities, basket }
 
 class PurchaseFlowLive extends StatefulWidget {
-  const PurchaseFlowLive({super.key, required this.step});
+  const PurchaseFlowLive({super.key, required this.step, this.only});
   final PurchaseStep step;
+
+  /// Set by a medicine's Buy button: show and buy only these medicines.
+  final Set<String>? only;
   @override
   State<PurchaseFlowLive> createState() => _PurchaseFlowLiveState();
 }
@@ -83,13 +87,13 @@ class _PurchaseFlowLiveState extends State<PurchaseFlowLive> {
   Widget build(BuildContext c) {
     return AppFrame(
       back: true,
-      title: tr('Prices & budget'),
+      title: tr(widget.only == null ? 'Prices & budget' : 'Buy'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (Scope.of(c).needsSignIn || Scope.of(c).conflict)
             const SyncStatus(),
-          stepBar(c),
+          if (widget.only == null) stepBar(c),
           gap(12),
           if (busy)
             const Padding(
@@ -893,7 +897,98 @@ class _PurchaseFlowLiveState extends State<PurchaseFlowLive> {
     ];
   }
 
-  List<Widget> basket(BuildContext c) => [
+  List<Widget> basket(BuildContext c) =>
+      widget.only == null ? fullBasket(c) : buyOnly(c);
+
+  /// The Buy button's page: only the medicines that are running out.
+  List<Widget> buyOnly(BuildContext c) {
+    final picked = [
+      for (final r in rows)
+        if (widget.only!.contains(r['medicine_id'])) r,
+    ];
+    final ready = picked.any(
+      (r) => r['included'] == true && r['cart_eligible'] == true,
+    );
+    return [
+      for (final r in picked)
+        Container(
+          margin: const EdgeInsets.only(bottom: 12),
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: const Color(0xFFE6EDFF), width: 1.5),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                '${r['name']} ${r['strength']}'.trim(),
+                style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                  color: navy,
+                ),
+              ),
+              gap(4),
+              Text(
+                tr('{value} needed').replaceAll(
+                  '{value}',
+                  digits(r['prescribed_units'] ?? ''),
+                ),
+                style: const TextStyle(fontSize: 16, color: ink2),
+              ),
+              if (r['line_total_minor'] != null) ...[
+                gap(6),
+                Text(
+                  money(r['line_total_minor']),
+                  style: const TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.w800,
+                    color: navy,
+                  ),
+                ),
+              ] else ...[
+                gap(8),
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size.fromHeight(48),
+                  ),
+                  onPressed: () async {
+                    await Navigator.of(c).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => PriceLookupLive(
+                          medicineId: r['medicine_id'] as String,
+                        ),
+                      ),
+                    );
+                    if (mounted) load();
+                  },
+                  icon: const Icon(Icons.search),
+                  label: Text(tr('Find the price')),
+                ),
+              ],
+            ],
+          ),
+        ),
+      if (picked.isEmpty)
+        note(tr('This medicine does not need buying right now.'), color: blue),
+      gap(6),
+      ActionButton(
+        tr('Prepare Cart on Arogga'),
+        icon: Icons.shopping_cart_outlined,
+        onTap: plan!['cart_ready'] == true && ready ? () => openCart(c) : null,
+      ),
+      gap(12),
+      ActionButton(
+        tr('Buy at a Nearby Pharmacy'),
+        icon: Icons.local_pharmacy_outlined,
+        onTap: () => go(c, 'pharmacies'),
+      ),
+    ];
+  }
+
+  List<Widget> fullBasket(BuildContext c) => [
     if (plan!['cart_ready'] != true)
       note(
         tr(
@@ -1056,4 +1151,20 @@ class _PurchaseFlowLiveState extends State<PurchaseFlowLive> {
       minorAmount(v ?? '') == null || (minorAmount(v ?? '') ?? 0) > 100000000
       ? 'Enter a non-negative BDT amount with up to two decimals'
       : null;
+}
+
+/// Buy button: select just these medicines and open their own Buy page,
+/// not the whole medicine list.
+Future<void> buyMedicines(
+  BuildContext c,
+  AppState s,
+  List<String> ids,
+) async {
+  s.selectedIds
+    ..clear()
+    ..addAll(ids);
+  try {
+    await s.commit();
+  } catch (_) {}
+  if (c.mounted) go(c, 'basket', arguments: ids);
 }

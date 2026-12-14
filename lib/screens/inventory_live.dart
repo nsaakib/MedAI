@@ -72,106 +72,120 @@ class _InventoryCardState extends State<InventoryCard> {
   }
 
   Future<void> record(BuildContext c, AppState s, String change) async {
-    final current = s.medicines
-        .where((m) => m.id == widget.medicineId)
-        .firstOrNull;
-    if (current == null || busy) return;
+    if (busy) return;
     setState(() => busy = true);
     try {
-      final isDose = change == 'dose';
-      final units = await askUnits(
-        c,
-        switch (change) {
-          'purchase' => 'Record units purchased',
-          'dose' => 'Log the dose you actually took',
-          'threshold' => 'Low supply threshold',
-          _ => 'Set units on hand',
-        },
-        isDose
-            ? 'Individual units actually taken'
-            : 'Individual units, not packs',
-        min: change == 'stock' || change == 'threshold' ? 0 : 1,
-        initial: isDose
-            ? current.confirmedDoseUnits
-            : change == 'threshold'
-            ? current.lowStockLevel
-            : change == 'stock'
-            ? current.stockUnits
-            : null,
-      );
-      if (units == null || !mounted || !s.signedIn) return;
-      final m = s.medicines.where((m) => m.id == widget.medicineId).firstOrNull;
-      if (m == null || (isDose && !m.verified)) return;
-      if (isDose && (s.doses.length >= 5000 || units + m.unitsTaken > 100000)) {
-        throw StateError('This record has reached its logging limit.');
-      }
-      final previousLow = m.lowStock;
-      final previousStock = m.stockUnits;
-      final previousTaken = m.unitsTaken;
-      final previousThreshold = m.refillThreshold;
-      final dose = <String, dynamic>{
-        'id': identifier(),
-        'medicine_id': m.id,
-        'logged_at': DateTime.now().toUtc().toIso8601String(),
-        'units': units,
-      };
-      switch (change) {
-        case 'purchase':
-          if (units + (m.stockUnits ?? 0) > 100000)
-            throw StateError('Stock limit is 100,000 units.');
-          m.stockUnits = units + (m.stockUnits ?? 0);
-          break;
-        case 'stock':
-          m.stockUnits = units;
-          break;
-        case 'threshold':
-          m.refillThreshold = units;
-          break;
-        case 'dose':
-          if (m.stockUnits != null)
-            m.stockUnits = max(0, m.stockUnits! - units);
-          m.unitsTaken += units;
-          s.doses.add(dose);
-          break;
-      }
-      try {
-        await s.commit();
-      } catch (_) {
-        m.stockUnits = previousStock;
-        m.unitsTaken = previousTaken;
-        m.refillThreshold = previousThreshold;
-        if (isDose) s.doses.remove(dose);
-        rethrow;
-      }
-      if (!previousLow && m.lowStock) {
-        try {
-          final sent = await s.notification.refillAlert(m.id);
-          if (!sent && c.mounted) {
-            ScaffoldMessenger.of(c).showSnackBar(
-              SnackBar(
-                content: Text(
-                  tr(
-                    'Supply is low. Enable notifications for refill reminders.',
-                  ),
-                ),
-              ),
-            );
-          }
-        } catch (_) {
-          if (c.mounted)
-            ScaffoldMessenger.of(c).showSnackBar(
-              SnackBar(
-                content: Text(
-                  tr('Supply is low. Notification could not be displayed.'),
-                ),
-              ),
-            );
-        }
-      }
-    } catch (e) {
-      if (c.mounted) message(c, tr('Could not update supply'), tr('$e'));
+      await recordSupply(c, s, widget.medicineId, change);
     } finally {
       if (mounted) setState(() => busy = false);
     }
+  }
+}
+
+/// Records a purchase, a dose, units on hand or the refill level for one
+/// medicine. [change] is purchase, dose, stock or threshold.
+Future<void> recordSupply(
+BuildContext c,
+AppState s,
+String medicineId,
+String change,
+) async {
+  final current = s.medicines
+      .where((m) => m.id == medicineId)
+      .firstOrNull;
+  if (current == null) return;
+  try {
+    final isDose = change == 'dose';
+    final units = await askUnits(
+      c,
+      switch (change) {
+        'purchase' => 'Record units purchased',
+        'dose' => 'Log the dose you actually took',
+        'threshold' => 'Low supply threshold',
+        _ => 'Set units on hand',
+      },
+      isDose
+          ? 'Individual units actually taken'
+          : 'Individual units, not packs',
+      min: change == 'stock' || change == 'threshold' ? 0 : 1,
+      initial: isDose
+          ? current.confirmedDoseUnits
+          : change == 'threshold'
+          ? current.lowStockLevel
+          : change == 'stock'
+          ? current.stockUnits
+          : null,
+    );
+    if (units == null || !c.mounted || !s.signedIn) return;
+    final m = s.medicines.where((m) => m.id == medicineId).firstOrNull;
+    if (m == null || (isDose && !m.verified)) return;
+    if (isDose && (s.doses.length >= 5000 || units + m.unitsTaken > 100000)) {
+      throw StateError('This record has reached its logging limit.');
+    }
+    final previousLow = m.lowStock;
+    final previousStock = m.stockUnits;
+    final previousTaken = m.unitsTaken;
+    final previousThreshold = m.refillThreshold;
+    final dose = <String, dynamic>{
+      'id': identifier(),
+      'medicine_id': m.id,
+      'logged_at': DateTime.now().toUtc().toIso8601String(),
+      'units': units,
+    };
+    switch (change) {
+      case 'purchase':
+        if (units + (m.stockUnits ?? 0) > 100000)
+          throw StateError('Stock limit is 100,000 units.');
+        m.stockUnits = units + (m.stockUnits ?? 0);
+        break;
+      case 'stock':
+        m.stockUnits = units;
+        break;
+      case 'threshold':
+        m.refillThreshold = units;
+        break;
+      case 'dose':
+        if (m.stockUnits != null)
+          m.stockUnits = max(0, m.stockUnits! - units);
+        m.unitsTaken += units;
+        s.doses.add(dose);
+        break;
+    }
+    try {
+      await s.commit();
+    } catch (_) {
+      m.stockUnits = previousStock;
+      m.unitsTaken = previousTaken;
+      m.refillThreshold = previousThreshold;
+      if (isDose) s.doses.remove(dose);
+      rethrow;
+    }
+    if (!previousLow && m.lowStock) {
+      try {
+        final sent = await s.notification.refillAlert(m.id);
+        if (!sent && c.mounted) {
+          ScaffoldMessenger.of(c).showSnackBar(
+            SnackBar(
+              content: Text(
+                tr(
+                  'Supply is low. Enable notifications for refill reminders.',
+                ),
+              ),
+            ),
+          );
+        }
+      } catch (_) {
+        if (c.mounted)
+          ScaffoldMessenger.of(c).showSnackBar(
+            SnackBar(
+              content: Text(
+                tr('Supply is low. Notification could not be displayed.'),
+              ),
+            ),
+          );
+      }
+    }
+  } catch (e) {
+    if (c.mounted) message(c, tr('Could not update supply'), tr('$e'));
   }
 }

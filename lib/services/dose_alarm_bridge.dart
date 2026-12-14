@@ -57,6 +57,28 @@ class DoseAlarmBridge {
     }
   }
 
+  /// Whether the round alarm may open while the phone is in use.
+  static Future<bool> canShowOverApps() async {
+    try {
+      return await _channel.invokeMethod<bool>('canShowOverApps') ?? true;
+    } on MissingPluginException {
+      return true;
+    } on PlatformException {
+      return true;
+    }
+  }
+
+  /// Opens Android's "Display over other apps" switch for Med.ai.
+  static Future<void> openShowOverApps() async {
+    try {
+      await _channel.invokeMethod('openShowOverApps');
+    } on MissingPluginException {
+      // Not Android.
+    } on PlatformException {
+      // Settings screen missing on this phone.
+    }
+  }
+
   /// Called when "Taken" is tapped while the app is running.
   static void listen(Future<void> Function() onTaken) {
     _channel.setMethodCallHandler((call) async {

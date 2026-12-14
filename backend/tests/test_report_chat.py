@@ -155,3 +155,39 @@ def test_language_rule_is_added_once_without_retry(monkeypatch):
     assert report_chat.answer_in_language(system, 'bn') == 'Hemoglobin 12 g/dL [R1]'
     assert len(calls) == 1 and 'Bengali script' in calls[0][0]['content']
     assert system[0]['content'] == 'Medical report assistant'  # caller's messages unchanged
+
+
+@pytest.mark.parametrize('question,expected', [
+    ('amar matha betha korche ki korbo', 'bn'),
+    ('pressure kom hole ki khabo', 'bn'),
+    ('ei oshudh ta kokhon khabo', 'bn'),
+    ('What is the normal age to check cholesterol?', 'en'),
+    ('Is it safe to take this before food?', 'en'),
+])
+def test_banglish(question, expected):
+    assert report_chat.reply_language(question) == expected
+
+
+def test_language_follows_the_conversation():
+    # A short reply keeps the conversation's language.
+    assert report_chat.reply_language('ok', previous='bn') == 'bn'
+    assert report_chat.reply_language('2', previous='en') == 'en'
+    # After "banglay dao", English questions still get Bangla answers.
+    assert report_chat.reply_language('What about my sugar?', locked='bn') == 'bn'
+    # Asking again switches back.
+    assert report_chat.reply_language('english e bolo', locked='bn') == 'en'
+
+
+@pytest.mark.parametrize('question,switch,only', [
+    ('banglay dao', 'bn', True),
+    ('bangla te bolo please', 'bn', True),
+    ('বাংলায় দাও', 'bn', True),
+    ('In English please', 'en', True),
+    ('english e dao', 'en', True),
+    ('ইংরেজিতে বলো', 'en', True),
+    ('Explain my CBC report in Bangla', 'bn', False),
+    ('amar pressure kemon', None, False),
+])
+def test_language_switch_requests(question, switch, only):
+    assert report_chat.asked_language(question) == switch
+    assert report_chat.only_language_request(question) is only

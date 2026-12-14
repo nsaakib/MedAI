@@ -1,4 +1,5 @@
 import '../localization.dart';
+import 'purchase_flow.dart';
 
 import 'dart:async';
 
@@ -80,6 +81,32 @@ class _MedicineListLiveState extends State<MedicineListLive> {
             ],
           ),
           gap(14),
+          if (runningOut(s).length > 1) ...[
+            FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFFFDE7E7),
+                foregroundColor: const Color(0xFFA3141A),
+                minimumSize: const Size.fromHeight(54),
+                textStyle: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              onPressed: () => buyMedicines(
+                c,
+                s,
+                [for (final m in runningOut(s)) m.id],
+              ),
+              icon: const Icon(Icons.shopping_cart_outlined),
+              label: Text(
+                tr('Buy the {value} running out').replaceAll(
+                  '{value}',
+                  digits(runningOut(s).length),
+                ),
+              ),
+            ),
+            gap(12),
+          ],
           if (selected.isEmpty)
             note(
               tr(
@@ -166,7 +193,7 @@ class MedicineCard extends StatelessWidget {
     final left = m.stockUnits ?? m.remainingCourse;
     final whole = m.quantity > 0 ? m.quantity : left;
     final days = perDay == null || perDay == 0 ? null : left ~/ perDay;
-    final low = m.neededToBuy > 0 && (days == null || days <= 5);
+    final low = isRunningOut(m);
     final when = [
       switch (doseMealDirection(m.meal)) {
         -1 => tr('Before meals'),
@@ -274,7 +301,7 @@ class MedicineCard extends StatelessWidget {
                         minimumSize: const Size(0, 40),
                         padding: const EdgeInsets.symmetric(horizontal: 16),
                       ),
-                      onPressed: () => go(c, 'prices'),
+                      onPressed: () => buyMedicines(c, s, [m.id]),
                       child: Text(
                         tr('Buy'),
                         style: const TextStyle(fontWeight: FontWeight.w700),
@@ -305,7 +332,8 @@ class MedicineCard extends StatelessWidget {
     );
   }
 
-  /// Everything else about one medicine, in a sheet from the bottom.
+  /// One medicine's sheet: today's doses, how long it lasts, four big
+  /// actions. Rarely used supply tools sit under "More".
   void _options(BuildContext c, AppState s, Medicine m) =>
       showModalBottomSheet<void>(
         context: c,
@@ -316,46 +344,12 @@ class MedicineCard extends StatelessWidget {
           state: s,
           child: SafeArea(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    [m.name, m.strength].where((x) => x.isNotEmpty).join(' '),
-                    style: const TextStyle(
-                      fontSize: 21,
-                      fontWeight: FontWeight.w700,
-                      color: navy,
-                    ),
-                  ),
-                  gap(10),
-                  TodayDoseStatus(medicine: m, section: section),
-                  gap(8),
-                  FilledButton.tonalIcon(
-                    style: medicineActionStyle,
-                    onPressed: () {
-                      Navigator.pop(sheet);
-                      go(c, 'medicine', arguments: m.id);
-                    },
-                    icon: const Icon(Icons.edit_outlined),
-                    label: Text(tr('Edit medicine')),
-                  ),
-                  FilledButton.tonalIcon(
-                    style: medicineActionStyle,
-                    onPressed: () => showBrandChoices(c, s, m),
-                    icon: const Icon(Icons.compare_arrows),
-                    label: Text(tr('Brand alternatives')),
-                  ),
-                  FilledButton.tonalIcon(
-                    style: medicineActionStyle,
-                    onPressed: m.verified
-                        ? () => automaticSchedule(c, s, m)
-                        : null,
-                    icon: const Icon(Icons.add_alarm),
-                    label: Text(tr('Auto-schedule reminders')),
-                  ),
-                  InventoryCard(medicineId: m.id),
-                ],
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+              child: _MedicineSheet(
+                outer: c,
+                sheet: sheet,
+                medicineId: m.id,
+                section: section,
               ),
             ),
           ),
@@ -996,49 +990,11 @@ class _MedicineLiveState extends State<MedicineLive> {
   }
 
   Future<void> remove() async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: Text(tr('Remove this medicine?')),
-        content: Text(
-          tr(
-            'This removes it from your current list and cancels its reminders. Source documents and historical dose logs are kept.',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(c, false),
-            child: Text(tr('Keep')),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(c, true),
-            child: Text(tr('Remove')),
-          ),
-        ],
-      ),
-    );
-    if (ok != true || !mounted) return;
-    final s = Scope.of(context);
     setState(() => busy = true);
-    try {
-      for (final r in s.reminders.where(
-        (r) => r['medicine_id'] == medicine.id,
-      )) {
-        await s.notification.cancelReminder(r['id'] as String);
-      }
-      s.reminders.removeWhere((r) => r['medicine_id'] == medicine.id);
-      s.medicines.removeWhere((m) => m.id == medicine.id);
-      s.selectedIds.remove(medicine.id);
-      await s.commit();
-      unawaited(
-        s.applyReminders(prompt: false).catchError((Object _) => false),
-      );
-      if (mounted) Navigator.pop(context);
-    } catch (e) {
-      if (mounted) message(context, tr('Could not remove'), tr('$e'));
-    } finally {
-      if (mounted) setState(() => busy = false);
-    }
+    final removed = await removeMedicine(context, Scope.of(context), medicine);
+    if (!mounted) return;
+    setState(() => busy = false);
+    if (removed) Navigator.pop(context);
   }
 
   bool showAll = false;
@@ -1104,6 +1060,43 @@ class _MedicineLiveState extends State<MedicineLive> {
       return;
     }
     final s = Scope.of(context);
+    String same(String x) => rxText(x).replaceAll(' ', '');
+    final twin = s.medicines
+        .where(
+          (x) =>
+              x.id != medicine.id &&
+              same(x.name) == same(values[0]) &&
+              same(x.strength) == same(values[1]),
+        )
+        .firstOrNull;
+    if (twin != null && !s.medicines.any((x) => x.id == medicine.id)) {
+      final again = await showDialog<bool>(
+        context: context,
+        builder: (d) => AlertDialog(
+          title: Text(tr('Already in your list')),
+          content: Text(
+            tr(
+              '{value} is already in your medicine list. Add it again?',
+            ).replaceAll('{value}', '${values[0]} ${values[1]}'.trim()),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(d, false),
+              child: Text(tr('Don\'t add')),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(d, true),
+              child: Text(tr('Add again')),
+            ),
+          ],
+        ),
+      );
+      if (!mounted) return;
+      if (again != true) {
+        Navigator.pop(context);
+        return;
+      }
+    }
     final owner = s.userId;
     final previousMedicines = List<Medicine>.from(s.medicines);
     final previousReminders = s.reminders
@@ -1718,5 +1711,273 @@ class _RemindersLiveState extends State<RemindersLive> {
       'enabled': true,
     });
     await s.commit();
+  }
+}
+
+/// Asks, then takes one medicine off the list and cancels its alarms.
+/// Used from the medicine's sheet (e.g. a medicine added twice) and its
+/// edit screen.
+Future<bool> removeMedicine(BuildContext c, AppState s, Medicine m) async {
+  final ok = await showDialog<bool>(
+    context: c,
+    builder: (d) => AlertDialog(
+      title: Text(tr('Remove this medicine?')),
+      content: Text(
+        tr(
+          'This removes it from your current list and cancels its reminders. Source documents and historical dose logs are kept.',
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(d, false),
+          child: Text(tr('Keep')),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(d, true),
+          child: Text(tr('Remove')),
+        ),
+      ],
+    ),
+  );
+  if (ok != true || !c.mounted) return false;
+  try {
+    for (final r in s.reminders.where((r) => r['medicine_id'] == m.id)) {
+      try {
+        await s.notification.cancelReminder(r['id'] as String);
+      } catch (_) {}
+    }
+    s.reminders.removeWhere((r) => r['medicine_id'] == m.id);
+    s.medicines.removeWhere((x) => x.id == m.id);
+    s.selectedIds.remove(m.id);
+    await s.commit();
+    unawaited(s.applyReminders(prompt: false).catchError((Object _) => false));
+    return true;
+  } catch (e) {
+    if (c.mounted) message(c, tr('Could not remove'), tr('$e'));
+    return false;
+  }
+}
+
+/// The card shows Buy when this is true: something is still to buy and it
+/// lasts five days or less (or how long it lasts is unknown).
+bool isRunningOut(Medicine m) {
+  final perDay = dailyUnits(m.frequency, m.confirmedDoseUnits);
+  final left = m.stockUnits ?? m.remainingCourse;
+  final days = perDay == null || perDay == 0 ? null : left ~/ perDay;
+  return m.neededToBuy > 0 && (days == null || days <= 5);
+}
+
+List<Medicine> runningOut(AppState s) =>
+    s.medicines.where((m) => m.verified && isRunningOut(m)).toList();
+
+class _MedicineSheet extends StatelessWidget {
+  const _MedicineSheet({
+    required this.outer,
+    required this.sheet,
+    required this.medicineId,
+    this.section,
+  });
+  final BuildContext outer, sheet;
+  final String medicineId;
+  final int? section;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = Scope.of(context);
+    final m = s.medicines.where((x) => x.id == medicineId).firstOrNull;
+    if (m == null) return const SizedBox.shrink();
+    final perDay = dailyUnits(m.frequency, m.confirmedDoseUnits);
+    final left = m.stockUnits ?? m.remainingCourse;
+    final days = perDay == null || perDay == 0 ? null : left ~/ perDay;
+    final how = [
+      if (m.frequency.isNotEmpty) digits(m.frequency),
+      switch (doseMealDirection(m.meal)) {
+        -1 => tr('Before meals'),
+        1 => tr('After meals'),
+        _ => m.meal,
+      },
+    ].where((x) => x.trim().isNotEmpty).join(' · ');
+    final supply = days == null
+        ? tr('{value} left').replaceAll('{value}', digits(left))
+        : tr('{value} left · {value} more days')
+              .replaceFirst('{value}', digits(left))
+              .replaceFirst('{value}', digits(days));
+
+    Widget action(String label, IconData icon, Color fill, VoidCallback? tap) =>
+        Expanded(
+          child: Material(
+            color: fill,
+            borderRadius: BorderRadius.circular(20),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(20),
+              onTap: tap,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                child: Column(
+                  children: [
+                    Icon(icon, size: 30, color: tap == null ? ink2 : blue),
+                    gap(6),
+                    Text(
+                      tr(label),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: tap == null ? ink2 : navy,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          [m.name, m.strength].where((x) => x.isNotEmpty).join(' '),
+          style: const TextStyle(
+            fontSize: 24,
+            fontWeight: FontWeight.w800,
+            color: navy,
+          ),
+        ),
+        if (how.isNotEmpty)
+          Text(how, style: const TextStyle(fontSize: 17, color: ink2)),
+        gap(12),
+        TodayDoseStatus(medicine: m, section: section),
+        gap(12),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          decoration: BoxDecoration(
+            color: isRunningOut(m)
+                ? const Color(0xFFFDE7E7)
+                : const Color(0xFFEAF8F2),
+            borderRadius: BorderRadius.circular(18),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                Icons.inventory_2_outlined,
+                color: isRunningOut(m)
+                    ? const Color(0xFFA3141A)
+                    : const Color(0xFF0A7A5C),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  supply,
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                    color: navy,
+                  ),
+                ),
+              ),
+              if (isRunningOut(m))
+                FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFFA3141A),
+                    minimumSize: const Size(0, 44),
+                  ),
+                  onPressed: () {
+                    Navigator.pop(sheet);
+                    buyMedicines(outer, s, [m.id]);
+                  },
+                  child: Text(
+                    tr('Buy'),
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        gap(14),
+        Row(
+          children: [
+            action('Edit', Icons.edit_outlined, soft, () {
+              Navigator.pop(sheet);
+              go(outer, 'medicine', arguments: m.id);
+            }),
+            const SizedBox(width: 10),
+            action(
+              'I bought it',
+              Icons.add_shopping_cart,
+              soft,
+              () => recordSupply(context, s, m.id, 'purchase'),
+            ),
+          ],
+        ),
+        gap(10),
+        Row(
+          children: [
+            action(
+              'Alarm',
+              Icons.alarm_add_outlined,
+              soft,
+              m.verified ? () => automaticSchedule(context, s, m) : null,
+            ),
+            const SizedBox(width: 10),
+            action(
+              'Other brands',
+              Icons.compare_arrows,
+              soft,
+              () => showBrandChoices(context, s, m),
+            ),
+          ],
+        ),
+        gap(6),
+        Theme(
+          data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+          child: ExpansionTile(
+            tilePadding: EdgeInsets.zero,
+            title: Text(
+              tr('More for this medicine'),
+              style: const TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w700,
+                color: navy,
+              ),
+            ),
+            children: [
+              for (final (label, change) in const [
+                ('Log dose taken', 'dose'),
+                ('Set on hand', 'stock'),
+                ('Refill level', 'threshold'),
+              ])
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(tr(label), style: const TextStyle(fontSize: 17)),
+                  trailing: const Icon(Icons.chevron_right),
+                  enabled: change != 'dose' || m.verified,
+                  onTap: () => recordSupply(context, s, m.id, change),
+                ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(
+                  Icons.delete_outline,
+                  color: Color(0xFFA3141A),
+                ),
+                title: Text(
+                  tr('Remove from medicine list'),
+                  style: const TextStyle(
+                    fontSize: 17,
+                    color: Color(0xFFA3141A),
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                onTap: () async {
+                  if (await removeMedicine(context, s, m) && sheet.mounted) {
+                    Navigator.pop(sheet);
+                  }
+                },
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
   }
 }

@@ -30,192 +30,196 @@ String mealClock(int minute) {
 }
 
 Future<bool> setupMeals(BuildContext context, AppState s) async {
-  final initial = s.mealsConfigured ? s.mealMinutes : <int>[570, 870, 1290];
-  final selected = [...initial];
-  var before = s.beforeMealMinutes?.toString() ?? '';
-  var after = s.afterMealMinutes?.toString() ?? '';
+  final selected = [
+    ...(s.mealsConfigured ? s.mealMinutes : defaultMealMinutes),
+  ];
+  var before = s.beforeMealMinutes ?? defaultBeforeMealMinutes;
+  var after = s.afterMealMinutes ?? defaultAfterMealMinutes;
   String? error;
-  final result = await showDialog<bool>(
+  final result = await showModalBottomSheet<bool>(
     context: context,
-    builder: (dialog) => StatefulBuilder(
+    isScrollControlled: true,
+    showDragHandle: true,
+    backgroundColor: Colors.white,
+    builder: (sheet) => StatefulBuilder(
       builder: (c, refresh) {
-        const tiles = [
-          ('Breakfast', Color(0xFFFFEED5), Color(0xFFFFD4B7)),
-          ('Lunch', Color(0xFFE5EFFF), Color(0xFFBFD8FF)),
-          ('Dinner', Color(0xFFEDE8FF), Color(0xFFD3C3FF)),
+        const meals = [
+          ('Breakfast', Icons.wb_sunny_outlined, Color(0xFFFFF1DC)),
+          ('Lunch', Icons.wb_twilight, Color(0xFFE5EFFF)),
+          ('Dinner', Icons.nightlight_round, Color(0xFFEDE8FF)),
         ];
-        Widget minutes(
-          String label,
-          String hint,
-          String value,
-          ValueChanged<String> set,
-        ) => Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: TextFormField(
-            initialValue: value,
-            keyboardType: TextInputType.number,
-            style: const TextStyle(fontSize: 18),
-            decoration: InputDecoration(
-              labelText: tr(label),
-              helperText: tr(hint),
-              helperStyle: const TextStyle(fontSize: 14, color: ink2),
+        // Earliest and latest sensible time for each meal, so the order
+        // breakfast → lunch → dinner always holds.
+        const limits = [(300, 720), (660, 1080), (1020, 1435)];
+        void move(int i, int by) => refresh(() {
+          final next = selected[i] + by;
+          if (next < limits[i].$1 || next > limits[i].$2) return;
+          selected[i] = next;
+          error = null;
+        });
+        Widget round(IconData icon, VoidCallback tap) => Material(
+          color: Colors.white,
+          shape: const CircleBorder(),
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: tap,
+            child: Padding(
+              padding: const EdgeInsets.all(10),
+              child: Icon(icon, size: 28, color: blue),
             ),
-            onChanged: (v) => set(v.trim()),
           ),
         );
-        return Dialog(
-          insetPadding: const EdgeInsets.symmetric(
-            horizontal: 16,
-            vertical: 24,
-          ),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(28),
-          ),
-          backgroundColor: Colors.white,
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(20, 22, 20, 16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+        Widget choices(String label, List<int> options, int value,
+            ValueChanged<int> set) =>
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  tr('When do you eat?'),
+                  tr(label),
                   style: const TextStyle(
-                    fontSize: 24,
-                    fontWeight: FontWeight.w800,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
                     color: navy,
                   ),
                 ),
-                gap(6),
-                Text(
-                  tr(
-                    'Medicine alarms follow your meal times. Tap a time to change it.',
-                  ),
-                  style: const TextStyle(
-                    fontSize: 16,
-                    color: ink2,
-                    height: 1.4,
-                  ),
-                ),
-                gap(16),
-                for (var i = 0; i < 3; i++)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: Material(
-                      color: tiles[i].$2,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(20),
-                        side: BorderSide(color: tiles[i].$3, width: 1.5),
-                      ),
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(20),
-                        onTap: () async {
-                          final time = await showTimePicker(
-                            context: c,
-                            initialTime: TimeOfDay(
-                              hour: selected[i] ~/ 60,
-                              minute: selected[i] % 60,
-                            ),
-                            // Typed entry misreads Bangla digits; the dial
-                            // is also easier for older users.
-                            initialEntryMode: TimePickerEntryMode.dialOnly,
-                          );
-                          if (c.mounted && time != null) {
-                            refresh(
-                              () => selected[i] = time.hour * 60 + time.minute,
-                            );
-                          }
-                        },
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 14,
-                          ),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  tr(tiles[i].$1),
-                                  style: const TextStyle(
-                                    fontSize: 19,
-                                    fontWeight: FontWeight.w700,
-                                    color: navy,
-                                  ),
-                                ),
-                              ),
-                              Text(
-                                mealClock(selected[i]),
-                                style: const TextStyle(
-                                  fontSize: 22,
-                                  fontWeight: FontWeight.w800,
-                                  color: navy,
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              const Icon(Icons.edit_outlined, color: blue),
-                            ],
+                gap(8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final o in options)
+                      ChoiceChip(
+                        label: Text(
+                          tr('{value} min').replaceAll('{value}', digits(o)),
+                          style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
+                            color: o == value ? Colors.white : navy,
                           ),
                         ),
+                        selected: o == value,
+                        showCheckmark: false,
+                        selectedColor: blue,
+                        backgroundColor: soft,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 8,
+                        ),
+                        onSelected: (_) => refresh(() => set(o)),
                       ),
-                    ),
-                  ),
-                gap(8),
-                minutes(
-                  'Confirmed minutes before meals',
-                  'Blank = 30 minutes',
-                  before,
-                  (v) => before = v,
-                ),
-                minutes(
-                  'Confirmed minutes after meals',
-                  'Blank = 15 minutes',
-                  after,
-                  (v) => after = v,
-                ),
-                if (error != null)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: Text(
-                      tr(error!),
-                      style: const TextStyle(
-                        color: danger,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                gap(6),
-                ActionButton(
-                  'Save meal times',
-                  icon: Icons.check,
-                  onTap: () {
-                    bool valid(String v) =>
-                        v.isEmpty ||
-                        ((int.tryParse(rxText(v)) ?? 0) >= 1 &&
-                            (int.tryParse(rxText(v)) ?? 0) <= 180);
-                    if (selected[0] >= selected[1] ||
-                        selected[1] >= selected[2]) {
-                      refresh(
-                        () => error =
-                            'Breakfast must come before lunch, and lunch before dinner.',
-                      );
-                    } else if (!valid(before) || !valid(after)) {
-                      refresh(
-                        () => error =
-                            'Use minutes from 1 to 180, or leave blank.',
-                      );
-                    } else {
-                      Navigator.pop(dialog, true);
-                    }
-                  },
-                ),
-                gap(8),
-                SoftButton(
-                  'Not now',
-                  onTap: () => Navigator.pop(dialog, false),
+                  ],
                 ),
               ],
-            ),
+            );
+        return SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(
+            20,
+            0,
+            20,
+            20 + MediaQuery.of(c).viewInsets.bottom,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                tr('When do you eat?'),
+                style: const TextStyle(
+                  fontSize: 26,
+                  fontWeight: FontWeight.w800,
+                  color: navy,
+                ),
+              ),
+              gap(4),
+              Text(
+                tr('Alarms ring around these times. Use − and + to change.'),
+                style: const TextStyle(fontSize: 16, color: ink2, height: 1.4),
+              ),
+              gap(16),
+              for (var i = 0; i < 3; i++)
+                Container(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+                  decoration: BoxDecoration(
+                    color: meals[i].$3,
+                    borderRadius: BorderRadius.circular(22),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(meals[i].$2, color: navy, size: 26),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              tr(meals[i].$1),
+                              style: const TextStyle(
+                                fontSize: 16,
+                                color: ink2,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            Text(
+                              mealClock(selected[i]),
+                              style: const TextStyle(
+                                fontSize: 24,
+                                fontWeight: FontWeight.w800,
+                                color: navy,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      round(Icons.remove, () => move(i, -15)),
+                      const SizedBox(width: 8),
+                      round(Icons.add, () => move(i, 15)),
+                    ],
+                  ),
+                ),
+              gap(10),
+              choices(
+                'Before-meal medicine: how early?',
+                const [15, 30, 45, 60],
+                before,
+                (v) => before = v,
+              ),
+              gap(14),
+              choices(
+                'After-meal medicine: how long after?',
+                const [5, 15, 30, 60],
+                after,
+                (v) => after = v,
+              ),
+              if (error != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Text(
+                    tr(error!),
+                    style: const TextStyle(
+                      color: danger,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              gap(20),
+              ActionButton(
+                'Save meal times',
+                icon: Icons.check,
+                onTap: () {
+                  if (selected[0] >= selected[1] ||
+                      selected[1] >= selected[2]) {
+                    refresh(
+                      () => error =
+                          'Breakfast must come before lunch, and lunch before dinner.',
+                    );
+                  } else {
+                    Navigator.pop(sheet, true);
+                  }
+                },
+              ),
+            ],
           ),
         );
       },
@@ -227,8 +231,8 @@ Future<bool> setupMeals(BuildContext context, AppState s) async {
   final oldAfter = s.afterMealMinutes;
   final oldReminders = s.reminders.map((r) => {...r}).toList();
   s.mealMinutes = selected;
-  s.beforeMealMinutes = int.tryParse(rxText(before));
-  s.afterMealMinutes = int.tryParse(rxText(after));
+  s.beforeMealMinutes = before;
+  s.afterMealMinutes = after;
   var changed = 0;
   var needsReview = 0;
   for (final m in s.medicines.where((m) => m.verified)) {
@@ -237,7 +241,7 @@ Future<bool> setupMeals(BuildContext context, AppState s) async {
     final previous = mealSlotTimes(
       m.frequency,
       m.meal,
-      oldMeals,
+      oldMeals.length == 3 ? oldMeals : defaultMealMinutes,
       before: oldBefore,
       after: oldAfter,
     );
@@ -322,27 +326,35 @@ Future<bool> setupMeals(BuildContext context, AppState s) async {
 Map<int, int>? sharedMealTimes(AppState s, Medicine m) => mealSlotTimes(
   m.frequency,
   m.meal,
-  s.mealMinutes,
+  s.mealsConfigured ? s.mealMinutes : defaultMealMinutes,
   before: s.beforeMealMinutes,
   after: s.afterMealMinutes,
 );
 
+/// Alternate-day or weekly directions cannot follow daily meal alarms.
+bool _notDaily(String instruction) => RegExp(
+  r'alternate|every other|weekly|a week|সপ্তাহে|একদিন পর|এক দিন পর|দিন পর পর',
+).hasMatch(rxText(instruction));
+
 int addSharedMealReminders(AppState s, Medicine m) {
   if (!m.verified ||
-      m.meal.trim().isEmpty ||
-      m.instruction.trim().isNotEmpty ||
+      isPrn('${m.frequency} ${m.meal} ${m.instruction}') ||
+      _notDaily(m.instruction) ||
       s.reminders.any((r) => r['medicine_id'] == m.id))
     return 0;
   final times = sharedMealTimes(s, m);
-  final start = DateTime.tryParse(m.courseStart ?? '');
-  final days = start == null ? null : courseDays(m.duration, start);
+  final today = s.notification.dayNow(s.timezone);
+  final start = DateTime.tryParse(m.courseStart ?? '') ?? today;
+  final ongoing = ongoingCourse(m.duration);
+  final days = ongoing ? null : courseDays(m.duration, start);
   if (times == null ||
-      start == null ||
-      days == null ||
+      (!ongoing && days == null) ||
       s.reminders.length + times.length > 400)
     return 0;
-  final end = DateTime.utc(start.year, start.month, start.day + days - 1);
-  if (end.isBefore(s.notification.dayNow(s.timezone))) return 0;
+  final end = days == null
+      ? null
+      : DateTime.utc(start.year, start.month, start.day + days - 1);
+  if (end != null && end.isBefore(today)) return 0;
   s.reminders.addAll([
     for (final e in times.entries)
       <String, dynamic>{
@@ -354,10 +366,25 @@ int addSharedMealReminders(AppState s, Medicine m) {
         'automatic': true,
         'meal_slot': e.key,
         'start_date': dateKey(start),
-        'end_date': dateKey(end),
+        if (end != null) 'end_date': dateKey(end),
       },
   ]);
   return times.length;
+}
+
+/// Medicines saved before meal times were set (a fresh install) or with an
+/// ongoing course got no alarms. Give them their meal alarms now.
+Future<int> backfillMealReminders(AppState s) async {
+  var added = 0;
+  for (final m in s.medicines.where((m) => m.verified)) {
+    added += addSharedMealReminders(s, m);
+  }
+  if (added == 0) return 0;
+  await s.commit();
+  try {
+    await s.applyReminders(prompt: false);
+  } catch (_) {}
+  return added;
 }
 
 String reminderDelivery(AppState s) {
@@ -534,8 +561,9 @@ Future<void> automaticSchedule(BuildContext c, AppState s, Medicine m) async {
   final today = await s.notification.localDay(s.timezone);
   if (!c.mounted) return;
   final start = DateTime.tryParse(m.courseStart ?? '') ?? today;
-  final days = courseDays(m.duration, start);
-  if (days == null) {
+  final ongoing = ongoingCourse(m.duration);
+  final days = ongoing ? null : courseDays(m.duration, start);
+  if (days == null && !ongoing) {
     message(
       c,
       tr('Enter the prescribed duration'),
@@ -545,8 +573,10 @@ Future<void> automaticSchedule(BuildContext c, AppState s, Medicine m) async {
     );
     return;
   }
-  final end = DateTime.utc(start.year, start.month, start.day + days - 1);
-  if (end.isBefore(today)) {
+  final end = days == null
+      ? null
+      : DateTime.utc(start.year, start.month, start.day + days - 1);
+  if (end != null && end.isBefore(today)) {
     message(
       c,
       tr('Course has ended'),
@@ -554,7 +584,9 @@ Future<void> automaticSchedule(BuildContext c, AppState s, Medicine m) async {
     );
     return;
   }
-  final lastDay = (anchor != null && times.any((t) => t < anchor!))
+  final lastDay = end == null
+      ? null
+      : (anchor != null && times.any((t) => t < anchor!))
       ? DateTime.utc(end.year, end.month, end.day + 1)
       : end;
   final formatted = times
@@ -566,7 +598,7 @@ Future<void> automaticSchedule(BuildContext c, AppState s, Medicine m) async {
       title: Text(tr('Confirm reminder times')),
       content: Text(
         tr(
-          '${m.name}\n$formatted\nThrough ${dateKey(lastDay)}\n\n'
+          '${m.name}\n$formatted\n${lastDay == null ? 'Ongoing — no end date' : 'Through ${dateKey(lastDay)}'}\n\n'
           '${count == 4 && interval == null ? 'These are proposed around-the-clock times. Use them only if the prescriber confirmed that spacing.\n\n' : ''}'
           'The prescription stays unchanged. Confirm these times follow it.',
         ),
@@ -606,7 +638,7 @@ Future<void> automaticSchedule(BuildContext c, AppState s, Medicine m) async {
             case final slot?)
           'meal_slot': slot,
         'start_date': dayForTime(start, t),
-        'end_date': dayForTime(end, t),
+        if (end != null) 'end_date': dayForTime(end, t),
       },
   ];
   if (s.reminders.length - previous.length + rows.length > 400) {

@@ -199,9 +199,13 @@ void main() {
         await tester.ensureVisible(find.byType(MedicineCard).at(i));
         await tester.tap(find.byType(MedicineCard).at(i));
         await tester.pumpAndSettle();
-        expect(find.text('Brand alternatives'), findsOneWidget);
-        expect(find.text('Auto-schedule reminders'), findsOneWidget);
+        // Four big actions; rarer tools and Remove sit under "More".
+        for (final label in ['Edit', 'I bought it', 'Alarm', 'Other brands'])
+          expect(find.text(label), findsOneWidget);
         expect(find.text('Mark taken'), findsOneWidget);
+        await tester.tap(find.text('More for this medicine'));
+        await tester.pumpAndSettle();
+        expect(find.text('Remove from medicine list'), findsOneWidget);
         await tester.tapAt(const Offset(5, 5));
         await tester.pumpAndSettle();
       }

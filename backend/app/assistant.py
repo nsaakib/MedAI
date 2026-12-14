@@ -164,7 +164,14 @@ def register_assistant(app, store, auth):
                 if {**(prior.get('request') or {}), 'summarize_statistics': (prior.get('request') or {}).get('summarize_statistics', False)} != signature:
                     raise HTTPException(409, 'Request ID already used.')
                 return data
-            language = report_chat.reply_language(body.question, body.language)
+            asked = report_chat.asked_language(body.question)
+            if asked and body.language == 'auto':
+                # Kept for the rest of this chat, like asking a person to switch.
+                data['language_lock'] = asked
+            language = report_chat.reply_language(
+                body.question, body.language,
+                previous=turns[-1].get('language') if turns else None,
+                locked=data.get('language_lock'))
             bn = language == 'bn'
 
             def finish(answer, triage=None, sources=None, health=None, directory_specialty=""):
@@ -193,6 +200,14 @@ def register_assistant(app, store, auth):
                             raise HTTPException(409, 'Delete an old chat before creating another.')
                 write(uid, data)
                 return data
+
+            if turns and report_chat.only_language_request(body.question):
+                # "banglay dao": say the last answer again in that language.
+                last = next((x['answer'] for x in reversed(turns) if x['answer'].strip()), '')
+                if last:
+                    return finish(assistant_extras.translate(last, language))
+                return finish('ঠিক আছে, এখন থেকে বাংলায় উত্তর দেব।' if bn
+                              else 'Okay, I will answer in English from now on.')
 
             urgent, known = scan(body.question, bn)
             previous = (turns[-1].get('triage') or {}) if turns else {}

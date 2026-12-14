@@ -2,7 +2,9 @@ package com.example.med_ai
 
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
@@ -84,6 +86,19 @@ class MainActivity : FlutterActivity() {
                             Triple(at, payload, (m["id"] as? Number)?.toInt() ?: -1)
                         }
                         result.success(DoseScreens.schedule(this@MainActivity, items))
+                    }
+                    // While the phone is in use, Android shows the alarm screen only for apps
+                    // allowed to "display over other apps".
+                    "canShowOverApps" -> result.success(
+                        Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this@MainActivity)
+                    )
+                    "openShowOverApps" -> {
+                        try {
+                            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+                            result.success(true)
+                        } catch (_: Exception) {
+                            result.success(false)
+                        }
                     }
                     "clearTaken" -> {
                         DoseAlarmActivity.clear(this@MainActivity, (call.arguments as? Int) ?: 0)

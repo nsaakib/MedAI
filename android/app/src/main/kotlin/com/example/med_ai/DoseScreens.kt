@@ -1,5 +1,6 @@
 package com.example.med_ai
 
+import android.app.ActivityOptions
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
@@ -26,7 +27,14 @@ object DoseScreens {
         }
         val flags = PendingIntent.FLAG_IMMUTABLE or
             (if (create) PendingIntent.FLAG_UPDATE_CURRENT else PendingIntent.FLAG_NO_CREATE)
-        return PendingIntent.getActivity(context, BASE + index, intent, flags)
+        // Android 14+ blocks an alarm from opening a screen while the phone is in use unless the
+        // app that made it allows it (and, in practice, may "display over other apps").
+        val options = if (Build.VERSION.SDK_INT >= 34) {
+            ActivityOptions.makeBasic().setPendingIntentCreatorBackgroundActivityStartMode(
+                ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+            ).toBundle()
+        } else null
+        return PendingIntent.getActivity(context, BASE + index, intent, flags, options)
     }
 
     /** Replaces every screen alarm with [items]: (time in ms, payload, notification id). */

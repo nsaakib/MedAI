@@ -1635,6 +1635,29 @@ const _redesignBangla = <String, String>{
   "More in Med.ai": "Med.ai-তে আরও",
   "{value} medicines — one alarm rings once":
       "{value}টি ওষুধ — একসাথে একবারই বাজবে",
+  "Show the alarm while you use the phone": "ফোন চালানোর সময়ও অ্যালার্ম দেখান",
+  "Turn on \"Display over other apps\" for Med.ai. Then the big Taken button opens even when the screen is on.":
+      "Med.ai-এর জন্য \"অন্য অ্যাপের উপরে দেখান\" চালু করুন। তাহলে স্ক্রিন চালু থাকলেও বড় \"খেয়েছি\" বাটন আসবে।",
+  "Turn on": "চালু করুন",
+  "Buy the {value} running out": "যে {value}টি শেষ হচ্ছে সেগুলো কিনুন",
+  "{value} needed": "দরকার {value}টি",
+  "Find the price": "দাম খুঁজুন",
+  "This medicine does not need buying right now.": "এই ওষুধ এখন কেনার দরকার নেই।",
+  "Edit": "সম্পাদনা",
+  "More for this medicine": "আরও",
+  "I bought it": "কিনেছি",
+  "Alarm": "অ্যালার্ম",
+  "Other brands": "অন্য ব্র্যান্ড",
+  "{value} min": "{value} মিনিট",
+  "Alarms ring around these times. Use − and + to change.":
+      "এই সময় ধরে অ্যালার্ম বাজবে। বদলাতে − আর + চাপুন।",
+  "Before-meal medicine: how early?": "খাবারের আগের ওষুধ: কত আগে?",
+  "After-meal medicine: how long after?": "খাবারের পরের ওষুধ: কত পরে?",
+  "Already in your list": "আগে থেকেই তালিকায় আছে",
+  "{value} is already in your medicine list. Add it again?":
+      "{value} আগে থেকেই আপনার ওষুধের তালিকায় আছে। আবার যোগ করবেন?",
+  "Don't add": "যোগ করব না",
+  "Add again": "আবার যোগ করুন",
   "No medicine times yet. Add a medicine to get alarms.":
       "এখনও কোনো ওষুধের সময় নেই। অ্যালার্ম পেতে ওষুধ যোগ করুন।",
 

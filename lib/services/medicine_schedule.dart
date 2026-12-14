@@ -11,8 +11,34 @@ bool isPrn(String instructions) => RegExp(
   r'\b(?:prn|sos|as needed|when needed|if needed)\b|প্রয়োজনে|প্রয়োজনে|দরকার হলে',
 ).hasMatch(rxText(instructions));
 
+/// "১+০+১ টি", "(1+0+1)", "1-0-1 tab", "রাতে" → "1+0+1" style text, so the
+/// prescription reader's wording still makes alarms.
+String _pattern(String frequency) {
+  var text = rxText(frequency)
+      .replaceAll(RegExp(r'[()\[\]]'), ' ')
+      .replaceAll(
+        RegExp(
+          r'\s*(?:টি|টা|খানা|করে|পিস|ট্যাবলেট|ক্যাপসুল|ti|ta|pcs?|tabs?\.?|tablets?|caps?\.?|capsules?)\s*$',
+        ),
+        '',
+      )
+      .replaceAll(RegExp(r'\s*(?:টি|টা|খানা|করে)\s*$'), '')
+      .trim();
+  const parts = {
+    'সকালে': '1+0+0',
+    'সকাল': '1+0+0',
+    'দুপুরে': '0+1+0',
+    'রাতে': '0+0+1',
+    'রাত': '0+0+1',
+    'সকালে ও রাতে': '1+0+1',
+    'সকাল ও রাত': '1+0+1',
+    'সকালে রাতে': '1+0+1',
+  };
+  return parts[text] ?? text;
+}
+
 List<int>? slotDoses(String frequency) {
-  final text = rxText(frequency);
+  final text = _pattern(frequency);
   if (!RegExp(r'^\d{1,2}(?:\s*[+–-]\s*\d{1,2}){2,3}$').hasMatch(text))
     return null;
   final doses = text.split(RegExp(r'\s*[+–-]\s*')).map(int.parse).toList();
@@ -32,7 +58,12 @@ int? doseCount(String frequency) {
   if (slots != null) return slots.where((x) => x > 0).length;
   final interval = intervalHours(frequency);
   if (interval != null) return 24 ~/ interval;
-  final f = rxText(frequency);
+  final f = _pattern(frequency);
+  final perDay = RegExp(r'^দিনে (\d) ?বার$').firstMatch(f);
+  if (perDay != null) {
+    final n = int.parse(perDay[1]!);
+    return n >= 1 && n <= 4 ? n : null;
+  }
   if (RegExp(r'^(?:once daily|one time a day|1 time a day|od|qd)$').hasMatch(f))
     return 1;
   if (RegExp(
@@ -48,6 +79,19 @@ int? doseCount(String frequency) {
   ).hasMatch(f))
     return 4;
   return null;
+}
+
+/// Breakfast 9:30, lunch 2:30, dinner 9:30 — used until the person sets
+/// their own meal times, so a fresh install still gets alarms.
+const defaultMealMinutes = [570, 870, 1290];
+
+/// "চলবে", "continue", or no duration at all: the medicine has no end date.
+bool ongoingCourse(String duration) {
+  final s = rxText(duration);
+  return s.isEmpty ||
+      RegExp(
+        r'চলবে|চলমান|চালিয়ে|চালিয়ে|নিয়মিত|নিয়মিত|সারাজীবন|continu|ongoing|regular|long ?term|lifelong|^cont\.?$',
+      ).hasMatch(s);
 }
 
 int? courseDays(String duration, DateTime starting) {

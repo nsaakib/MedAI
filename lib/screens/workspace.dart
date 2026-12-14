@@ -11,6 +11,10 @@ import '../design.dart';
 import 'sos_live.dart';
 import '../models.dart';
 import 'schedule_home.dart';
+import 'medicine_setup.dart';
+
+/// Which medicine list Home last gave missing meal alarms to.
+String? _alarmsCheckedFor;
 
 class SyncStatus extends StatelessWidget {
   const SyncStatus({super.key});
@@ -110,6 +114,14 @@ class HomeLive extends StatelessWidget {
   @override
   Widget build(BuildContext c) {
     final s = Scope.of(c);
+    final check =
+        '${s.userId}:${s.medicines.map((m) => '${m.id}${m.verified}').join(',')}';
+    if (s.userId != null && _alarmsCheckedFor != check) {
+      _alarmsCheckedFor = check;
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => backfillMealReminders(s).catchError((Object _) => 0),
+      );
+    }
     return AppFrame(
       title: () {
         final hour = DateTime.now().hour;

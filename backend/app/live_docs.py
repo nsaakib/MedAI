@@ -2,6 +2,7 @@
 
 import io
 import json
+import os
 import re
 from datetime import datetime, timezone, timedelta
 from html import escape
@@ -16,10 +17,11 @@ from pydantic import Field, field_validator, model_validator
 from PIL import Image, ImageOps, UnidentifiedImageError
 from .schemas import Strict
 from .core import now, uid
+from . import dbcompat
 
 WEB = Path(__file__).parent / "docs_web"
 TZ = timezone(timedelta(hours=6), "Asia/Dhaka")
-VERSION = "live-docs-7"
+VERSION = "live-docs-8"
 
 
 class CleanHTML(HTMLParser):
@@ -225,182 +227,233 @@ def seed():
         "problem",
         "The problem",
         "Pitch",
-        "<p>Prescriptions, reports, medicine schedules and doctor discovery are often disconnected. Patients and caregivers need a simpler way to understand and organize everyday care.</p>",
+        "<p>Health information in Bangladesh is scattered. A family keeps a paper prescription in hard-to-read handwriting, checks medicine prices at several pharmacies, forgets doses, cannot read its own lab reports, and in an emergency does not know which ambulance to call. When someone needs blood, the family posts on social media and hopes.</p>"
+        "<p>Each of these needs has its own app or phone number, mostly in English. Elderly patients and their caregivers end up managing care from memory.</p>",
     )
     add(
         "solution",
-        "One connected care workflow",
+        "One app for everyday family health",
         "Pitch",
-        "<p>Med.ai combines prescription scanning, source-grounded report explanations, doctor-directory matching, reminders and medicine purchase planning in a Bangla–English mobile app.</p>",
+        "<p>Med.ai brings the scattered pieces into one Bangla–English app:</p>"
+        "<ul><li><strong>Scan a prescription</strong>: AI reads Bangla and English handwriting and lists each medicine, dose, meal timing and duration as a draft the user checks.</li>"
+        "<li><strong>Reminders</strong>: the prescription becomes a schedule, with a full-screen alarm at dose time.</li>"
+        "<li><strong>Live prices and one-tap cart</strong>: prices for the full course on Arogga, cheaper brands with the same ingredient and strength, and a filled cart the user reviews and pays.</li>"
+        "<li><strong>AI health assistant</strong>: answers in Bangla, English or Banglish from MedlinePlus, with sources for every answer.</li>"
+        "<li><strong>Reports and health numbers</strong>: report explanations with evidence, blood pressure, sugar, weight and pulse, and a doctor directory.</li>"
+        "<li><strong>Blood donation</strong>: a request alerts only nearby donors with a matching blood group.</li>"
+        "<li><strong>Emergency ambulance</strong>: one button sends the user's location to a partner ambulance center, which dispatches a driver through the Med.ai Driver app.</li></ul>",
     )
     add(
         "why-now",
         "Why now",
         "Pitch",
-        "<p>Mobile access and practical OCR and language models create an opportunity to make medical documents more understandable. Reliable recognition, user review and affordable operation remain essential.</p>",
+        "<p>Most Bangladeshi families now have an Android phone with mobile data. Vision language models can read handwriting that classic OCR could not, and free inference tiers make it possible to run an AI product at almost no cost. Online pharmacies such as Arogga already deliver nationwide, but nothing connects the prescription to the purchase and the reminder.</p>",
     )
     add(
         "demo",
         "See the product",
         "Pitch",
-        "<ol><li>Upload a prescription and review recognized medicines.</li><li>Upload a report, inspect the detected category and ask about its results.</li><li>Describe symptoms and explore relevant directory entries.</li><li>Manage reminders and prepare a medicine purchase plan.</li></ol><p>A public demo recording has not been added. Ambulance dispatch demonstrations use labeled sandbox records.</p>",
+        "<p>The 2.5-minute promo video shows the Med.ai app, the Driver app and the operator portal, then the architecture and the RAG pipeline.</p>"
+        "<ol><li><strong>Med.ai app</strong> (Android): download <em>MedAI.apk</em> from <a href=\"https://github.com/nsaakib/MedAI/releases/latest\">GitHub Releases</a>.</li>"
+        "<li><strong>Med.ai Driver</strong> (Android): <em>MedAI-Driver.apk</em> from the same page.</li>"
+        "<li><strong>Operator portal</strong> (web): <a href=\"https://medai-api-14ev.onrender.com/sos/portal\">medai-api-14ev.onrender.com/sos/portal</a>.</li></ol>"
+        "<p>The server runs on a free plan. After a quiet period the first request can take up to a minute.</p>",
     )
     add(
         "market",
         "Who we serve",
         "Pitch",
-        "<p>Initial users are patients and family caregivers in Bangladesh, particularly those managing several medicines or needing Bangla explanations. Market size and willingness to pay have not yet been independently measured.</p>",
+        "<p>Our first users are families in Bangladesh who manage medicines for a parent or a chronic condition, and who prefer Bangla. The ambulance and blood features also serve ambulance centers and voluntary donors.</p>"
+        "<p>We have not yet measured market size or willingness to pay independently; we will not quote numbers we have not verified.</p>",
     )
     add(
         "business",
-        "Business model — proposed",
+        "Business model (proposed)",
         "Pitch",
-        "<p>Potential models include a free patient experience and optional provider-service partnerships. Pricing, revenue and commercial partnerships are not yet validated.</p>",
+        "<p>The patient app stays free. Possible revenue, not yet validated:</p>"
+        "<ul><li>Referral partnerships with online pharmacies for completed orders.</li>"
+        "<li>A paid dispatch dashboard for ambulance centers with larger fleets.</li>"
+        "<li>Sponsored, clearly labelled health programmes with hospitals or NGOs.</li></ul>"
+        "<p>No partnership, price or revenue has been agreed yet.</p>",
     )
     add(
         "traction",
-        "Evidence, not inflated traction",
+        "Evidence so far",
         "Pitch",
-        "<p>A working team-test application and automated regression suites exist. Software test counts are validation artifacts, not user adoption or clinical effectiveness. No audited active-user, revenue or clinical outcome claim is made.</p>",
+        "<ul><li>Three working apps (Med.ai, Med.ai Driver, operator portal) connected to one live backend.</li>"
+        "<li>Prescription reader measured on 80 annotated real prescriptions: it finds 77% of medicines; every result is a draft the user checks.</li>"
+        "<li>177 Flutter tests and 329 backend tests run on every change.</li>"
+        "<li>Health assistant grounded in 1,016 MedlinePlus topics (4,517 passages).</li></ul>"
+        "<p>These are engineering results, not user adoption, revenue or clinical outcomes. We make no such claim.</p>",
     )
     add(
         "competition",
         "Alternatives and positioning",
         "Pitch",
-        "<p>Users can already use pharmacy apps, doctor directories, reminder apps and general AI assistants. Med.ai aims to connect these activities around reviewed medical records and local workflows. A formal competitive study remains future work.</p>",
+        "<p>Families use pharmacy apps (Arogga, MedEasy), telemedicine apps, generic reminder apps, general AI chatbots, Facebook blood groups and ambulance hotlines. Each solves one step, mostly in English.</p>"
+        "<p>Med.ai connects the steps: the scanned prescription feeds the reminders, the price check and the cart, and the same app handles blood and ambulance requests, in Bangla.</p>",
     )
     add(
         "advantage",
         "Our approach",
         "Pitch",
-        "<p>Bangla–English interaction, prescription-specific OCR development, visible report evidence and user-controlled medicine planning are the current focus. This is product differentiation, not a claim of exclusive technology or clinical superiority.</p>",
+        "<ul><li><strong>Bangla first</strong>: Bangla, English and Banglish input everywhere, including the AI assistant.</li>"
+        "<li><strong>Grounded AI</strong>: answers cite MedlinePlus sources; without a source the answer is labelled general information.</li>"
+        "<li><strong>Human in the loop</strong>: prescriptions are drafts, ambulance autopilot hands hard cases to a person, payments stay with the user.</li>"
+        "<li><strong>৳0 to run</strong>: free hosting and free inference tiers, so a pilot costs nothing.</li></ul>",
     )
     add(
         "go-to-market",
-        "Go-to-market — planned",
+        "Go-to-market (planned)",
         "Pitch",
-        "<p>Begin with supervised team pilots, collect recognition and usability feedback, then validate needs with patients, caregivers and verified healthcare partners before wider rollout.</p>",
+        "<ol><li>Pilot with families and caregivers we know; collect usability and reading-accuracy feedback.</li>"
+        "<li>Onboard one or two ambulance centers to the portal and run supervised trips.</li>"
+        "<li>Partner with blood donor groups and student organisations for donor sign-ups.</li>"
+        "<li>Approach pharmacies and hospitals once usage data exists.</li></ol>",
     )
     add(
         "team",
         "The team",
         "Pitch",
-        "<p>Team members can publish their name, role, photograph and public contact email here. Only intentionally published member details are exposed.</p>",
+        "<p>The people building Med.ai.</p>",
         "team",
     )
     add(
         "vision",
         "Vision",
         "Pitch",
-        "<p>Make everyday healthcare easier to understand, organize and access while keeping professional medical assessment and patient control central.</p>",
+        "<p>Every family in Bangladesh should be able to understand its medicines, never miss a dose, find blood or an ambulance in minutes, and get trustworthy health answers in its own language, while doctors stay in charge of medical decisions.</p>",
     )
     add(
         "overview",
         "Product overview",
         "Product",
-        "<p>Patients upload report and prescription images, review extracted information, find relevant directory entries and organize medicine routines. The system supports care coordination; it is not an autonomous diagnostic or prescribing service.</p>",
+        "<h3>What it does</h3><p>Med.ai is a family health companion: prescription scanning, reminders, medicine prices and cart, an AI health assistant with sources, report explanations, health numbers, blood requests and emergency ambulance.</p>"
+        "<h3>Users</h3><ul><li><strong>Patients and caregivers</strong>: the Med.ai app (Android; iPhone build from CI).</li>"
+        "<li><strong>Ambulance drivers</strong>: the Med.ai Driver app. Offers ring like an alarm; the trip runs with live GPS.</li>"
+        "<li><strong>Ambulance centers</strong>: the web operator portal with requests, live map, fleet, drivers and an autopilot.</li></ul>"
+        "<h3>What it is not</h3><p>Med.ai does not diagnose or prescribe. It supports care coordination and points urgent symptoms to emergency help.</p>",
     )
     add(
         "features",
         "Feature matrix",
         "Product",
-        "<p>Implementation and configuration are reported separately. Configured does not mean successful inference or operational availability. Future work is identified explicitly.</p>",
+        "<p>Read from this running server at every refresh. A configured feature means its provider is set up, not that every request succeeds.</p>",
         "features",
     )
     add(
         "architecture",
         "System architecture",
         "Engineering",
-        "<p>The current deployment uses a PC-hosted FastAPI backend over a private Tailscale HTTPS origin. SQLite and encrypted files remain on the server. The PC must remain online.</p>",
+        "<p>Three clients talk to one FastAPI backend on Render. User data is encrypted before it is stored in Turso. AI calls go to Groq; prices and the cart go to Arogga; maps and routes use OpenStreetMap and OSRM; blood alerts use Firebase Cloud Messaging.</p>",
         "architecture",
         {
             "nodes": [
-                "Flutter mobile / web dashboards",
-                "Authenticated FastAPI APIs",
-                "OCR · report RAG · directory · dispatch services",
-                "SQLite + encrypted document storage",
+                "Med.ai app · Driver app · Operator portal",
+                "FastAPI backend on Render (Docker)",
+                "Prescription reader · RAG assistant · prices · blood · dispatch",
+                "Groq · Arogga · OSRM / OpenStreetMap · Firebase",
+                "Turso (libSQL), encrypted records",
             ],
-            "edges": [[0, 1], [1, 2], [2, 3]],
+            "edges": [[0, 1], [1, 2], [2, 3], [2, 4]],
         },
     )
     add(
         "data-flow",
-        "Report data flow",
+        "Data flow: from question to grounded answer",
         "Engineering",
-        "<p>Relevant report content may reach the configured external AI provider. Cache reuse reduces repeated image transcription. Users can compare the returned evidence with the original document.</p>",
+        "<p>The health assistant uses one model call per question, which fits the Groq free tier. Prescriptions follow a similar path: photo → Groq vision → brand-list suggestions → user review → reminders.</p>",
         "data-flow",
         {
             "nodes": [
-                "Uploaded report image",
-                "Local OCR or configured vision reading",
-                "Cached text + lexical excerpt retrieval",
-                "Configured text model + source citations",
-                "User review and follow-up",
+                "Question in Bangla, English or Banglish",
+                "Glossary rewrite into medical search phrases",
+                "BM25 over 4,517 MedlinePlus passages + rank fusion",
+                "Best topics as sources [M1], [M2]",
+                "Answer with citations, or labelled general information",
+                "User follow-up",
             ],
-            "edges": [[0, 1], [1, 2], [2, 3], [3, 4]],
+            "edges": [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5]],
         },
     )
     add(
         "stack",
         "Technology stack",
         "Engineering",
-        "<p>Live configuration is read from this running server. Credentials, database paths and patient information are never included in this document.</p>",
+        "<p>Read from this running server. Credentials, database addresses and patient information are never shown.</p>",
         "stack",
     )
     add(
         "apis",
         "API inventory",
         "Engineering",
-        "<p>This inventory is generated from registered product API routes; documentation-control endpoints are excluded. Most APIs require a bearer session; organization and role checks further restrict partner operations. Public listing is documentation, not authorization to access data.</p>",
+        "<p><strong>Exposed:</strong> generated from the registered routes of this server. Most endpoints need a bearer session; ambulance-center and driver endpoints add organisation and role checks.</p>"
+        "<p><strong>Used:</strong> Groq chat completions (vision and text), Arogga public product pages and cart, OSRM routing, OpenStreetMap tiles, Firebase Cloud Messaging.</p>",
         "apis",
     )
     add(
         "data",
-        "Data and privacy",
+        "Data layer and privacy",
         "Engineering",
-        "<p>Sources include user-uploaded images, user-entered care information, the existing doctor directory and supported medicine catalog. Records are account-scoped and encrypted at rest. Automatic PII redaction is not implemented. Document content may be processed by the configured provider.</p>",
+        "<ul><li><strong>Sources</strong>: user photos and entries, MedlinePlus health topics (bundled), Arogga product sitemap and pages, a doctor directory, OpenStreetMap.</li>"
+        "<li><strong>Parsing</strong>: Groq vision for prescriptions and report images, local OCR where available, brand-list matching for medicine names.</li>"
+        "<li><strong>Storage</strong>: Turso (libSQL). Records are encrypted with a server key before storage and scoped to the account.</li>"
+        "<li><strong>Privacy</strong>: a prescription photo goes to the AI provider only after the user agrees. Ambulance offers show patient details to a driver only after acceptance. Blood alerts carry the blood group, bag count and hospital, never phone numbers.</li></ul>",
     )
     add(
         "ai",
-        "AI and retrieval",
+        "AI layer",
         "Engineering",
-        "<p>Prescription recognition uses custom detector and TrOCR checkpoints. Reports use local OCR where available, configured vision transcription where needed, and lexical retrieval-augmented generation. The current implementation does not use vector embeddings, GraphRAG, MCP or an agent framework. Type labels use actual report headings and result markers; unknown types remain unrecognized.</p>",
+        "<ul><li><strong>Models</strong>: Groq-hosted <em>qwen/qwen3.8-27b</em> (vision) reads prescriptions and report images; <em>openai/gpt-oss-20b</em> writes answers and report explanations. A custom detector + TrOCR pipeline exists for self-hosted use.</li>"
+        "<li><strong>Retrieval</strong>: BM25 with query rewriting, multi-query rank fusion and parent-child topics over MedlinePlus; the same ranking over the user's own report chunks. No embeddings or vector database, to stay at ৳0 within 512 MB.</li>"
+        "<li><strong>Personalisation</strong>: answers use the conversation and the user's own reports; the language of a thread is kept.</li>"
+        "<li><strong>Explainability</strong>: every answer cites its sources; report explanations quote the report lines they use.</li></ul>",
     )
     add(
         "roadmap",
         "Roadmap",
         "Product",
-        "<h3>Short term</h3><p>Validate real report layouts, reminders and usability on phones.</p><h3>Mid term</h3><p>Improve prescription recognition, document coverage and affordable cloud deployment.</p><h3>Long term</h3><p>Validate verified ambulance partnerships, location tracking and lightweight local OCR. Timelines and clinical outcomes are not yet committed.</p>",
+        "<h3>Short term</h3><ul><li>Pilot with families; improve frequency and duration reading on prescriptions.</li><li>Test blood alerts end to end with real donors.</li></ul>"
+        "<h3>Mid term</h3><ul><li>Onboard partner ambulance centers; signed iPhone build.</li><li>Bangla voice input for elderly users.</li></ul>"
+        "<h3>Long term</h3><ul><li>Pharmacy and hospital partnerships; on-device reading for offline use.</li></ul>",
     )
     add(
         "performance",
         "Performance and scalability",
         "Operations",
-        "<p>Recognized text is cached; model context and output lengths are bounded. Requests have timeouts and retries. Current infrastructure is a PC and SQLite, not a load-tested cloud deployment. Capacity, uptime and latency targets require measured load testing before wider rollout.</p>",
+        "<ul><li>One model call per health question; recognised report text is cached so images are not read twice.</li>"
+        "<li>Model context and output lengths are bounded; requests have timeouts and retries.</li>"
+        "<li>The MedlinePlus index is kept in memory and searched in milliseconds.</li>"
+        "<li>Limits today: Render free plan (sleeps when idle, 512 MB) and the Groq free tier (about 100 requests a day per model). Scaling means a paid plan; no load test has been run yet.</li></ul>",
     )
     add(
         "security",
-        "Security boundaries",
+        "Security",
         "Operations",
-        "<p>Bearer authentication, account checks, server-side credentials, encrypted storage and role-restricted partner operations protect application access. This documentation has a separate admin permission, publication gate and versioned drafts. Public analytics are opt-in aggregates. Medical content is not included in this showcase.</p>",
+        "<ul><li>Bearer sessions; passwords are hashed; drivers start with a one-time password they must change.</li>"
+        "<li>Role checks for patients, ambulance-center operators, drivers and documentation admins.</li>"
+        "<li>Records encrypted at rest; secrets only in server environment variables.</li>"
+        "<li>This page has its own admin permission, draft/publish flow, version history and a scheduled publishing window.</li></ul>",
     )
     add(
         "analytics",
         "Live system view",
         "Operations",
-        "<p>This block reads real server state at refresh time. Configuration is not an availability promise. Aggregate record counts are withheld publicly unless an administrator opts in. Counts include test accounts when this is a sandbox.</p>",
+        "<p>Read from real server state at every refresh. Record counts appear only if an administrator chooses to publish them, and include test accounts.</p>",
         "analytics",
     )
     add(
         "changelog",
         "Changelog",
         "Operations",
-        "<h3>Live docs</h3><p>Added controlled publishing, editable drafts, team profiles, API inventory, diagrams, exports and live server-state refresh.</p><h3>Previous application update</h3><p>Automatic report identification after upload, preserved manual labels and source-grounded report explanations.</p>",
+        "<h3>December 2026</h3><ul><li>AI health assistant answers from MedlinePlus with sources.</li><li>Blood requests with Firebase push alerts to matching nearby donors.</li><li>Medicine reminders grouped by meal; fixes for quantity and lab misreads.</li><li>Med.ai Driver app and operator portal with autopilot; backend moved to Render + Turso.</li><li>Release v1.0 with both Android APKs; promo video.</li></ul>"
+        "<h3>November 2026</h3><ul><li>Live documentation module; report identification and source-grounded report explanations.</li></ul>",
     )
     return Document(
-        title="Med.ai — care, connected",
-        tagline="Understand your reports. Organize your medicines. Find the next step in care.",
+        title="Med.ai: a family health companion for Bangladesh",
+        tagline="Scan prescriptions, never miss a dose, check prices, get answers with sources, and reach blood or an ambulance fast, in Bangla and English.",
         team_name="Med.ai",
+        demo_url="https://youtu.be/tkO6Cqo9Dmg",
         sections=sections,
     ).model_dump()
 
@@ -421,6 +474,12 @@ CREATE TABLE IF NOT EXISTS docs_versions(id INTEGER PRIMARY KEY AUTOINCREMENT,ac
                 store.encrypt(Settings().model_dump(mode="json")),
                 now(),
             ),
+        )
+        # A draft nobody has saved or published yet follows the current seed,
+        # so new content reaches a fresh install; any admin edit is kept.
+        db.execute(
+            "UPDATE docs_state SET draft=? WHERE id=1 AND revision=0 AND published IS NULL",
+            (store.encrypt(seed()),),
         )
 
 
@@ -466,59 +525,104 @@ def registry(app):
         if callable(getattr(app.state, "prescription_model_status", None))
         else {}
     )
+    adapter = os.getenv("MEDAI_OCR_ADAPTER", "")
+    groq_key = bool(os.getenv("GROQ_API_KEY", "").strip())
+    if "groq_rx" in adapter:
+        rx_status = "Configured (Groq vision)" if groq_key else "Provider setup required"
+    elif models and all(models.values()):
+        rx_status = "Local models present"
+    else:
+        rx_status = "Model setup required"
+    market = getattr(app.state, "market", None)
+    products = (getattr(market, "status", lambda: {})() or {}).get("product_list", 0)
+    try:
+        from .rag import library
+
+        data, chunks, _ = library()
+        topics, passages = len(data["topics"]), len(chunks)
+    except Exception:
+        topics = passages = 0
+    try:
+        from .blood_push import enabled as push_enabled
+
+        push = push_enabled()
+    except Exception:
+        push = False
     features = [
         {
             "name": "Prescription scan",
+            "status": rx_status,
+            "basis": "Measured on 80 annotated prescriptions: finds 77% of medicines. Every field is a draft the user checks; the photo leaves the server only after consent.",
+        },
+        {
+            "name": "Medicine reminders",
+            "status": "Implemented",
+            "basis": "On-device alarms grouped by meal time; needs notification and alarm permissions on the phone.",
+        },
+        {
+            "name": "Live prices and one-tap cart (Arogga)",
             "status": (
-                "Models present"
-                if models and all(models.values())
-                else "Model setup required"
+                f"Catalog loaded ({products:,} products)" if products else "Catalog not loaded"
             ),
-            "basis": "Server checkpoint-file presence only; recognition quality needs image testing.",
+            "basis": "Public Arogga product pages; the user reviews the cart and pays on Arogga.",
+        },
+        {
+            "name": "AI health assistant (MedlinePlus RAG)",
+            "status": (
+                "Configured" if status["generation_configured"] else "Provider setup required"
+            ),
+            "basis": (
+                f"{topics:,} MedlinePlus topics, {passages:,} passages; answers cite sources or are labelled general information."
+                if topics
+                else "MedlinePlus library not loaded on this server."
+            ),
+        },
+        {
+            "name": "Report explanations",
+            "status": (
+                "Configured" if status["generation_configured"] else "Provider setup required"
+            ),
+            "basis": "Account-scoped retrieval over the user's own reports; explanations quote the lines they use.",
         },
         {
             "name": "Report identification",
             "status": "Implemented",
-            "basis": "Report headings / result markers; unreadable images can remain unidentified.",
+            "basis": "Report headings and result markers; unreadable images can stay unidentified.",
         },
         {
-            "name": "Report RAG",
-            "status": (
-                "Configured"
-                if status["generation_configured"]
-                else "Provider setup required"
-            ),
-            "basis": "Runtime provider configuration; successful inference is not probed by this page.",
-        },
-        {
-            "name": "Doctor directory matching",
+            "name": "Health numbers and doctor directory",
             "status": "Implemented",
-            "basis": "Application directory and symptom-routing logic; not a diagnosis.",
+            "basis": "Blood pressure, sugar, weight, pulse and lab trends; directory matching is not a diagnosis.",
         },
         {
-            "name": "Medicine reminders and intake tracking",
-            "status": "Implemented",
-            "basis": "Phone permissions and device acceptance remain necessary.",
-        },
-        {
-            "name": "Medicine planning and Arogga assistance",
-            "status": "Implemented",
-            "basis": "Supported catalog and supplier pages; checkout and payment stay manual.",
+            "name": "Blood donation",
+            "status": "Push alerts on" if push else "In-app only",
+            "basis": "Alerts go to nearby donors with a matching group; they carry no phone numbers.",
         },
         {
             "name": "Ambulance dispatch",
             "status": "Sandbox" if sandbox else "Enabled" if enabled() else "Disabled",
-            "basis": "No availability is implied without verified partner / ambulance state.",
+            "basis": "Needs a verified partner center with available ambulances; no arrival time is promised.",
+        },
+        {
+            "name": "Driver app and operator portal",
+            "status": "Implemented",
+            "basis": "Offers ring like an alarm; portal autopilot hands hard cases to a person.",
         },
         {
             "name": "Map basemap",
             "status": "Configured" if map_config()["tiles"] else "Not configured",
-            "basis": "Deployer-controlled tile configuration, not GPS accuracy.",
+            "basis": "OpenStreetMap tiles set by the deployer; not a GPS accuracy claim.",
         },
         {
-            "name": "Managed cloud and validated offline LLM",
+            "name": "Signed iPhone app",
             "status": "Planned",
-            "basis": "Not claimed as deployed by the current PC-hosted build.",
+            "basis": "An unsigned build is produced by CI; App Store release needs a paid Apple account.",
+        },
+        {
+            "name": "Offline on-device AI",
+            "status": "Planned",
+            "basis": "Not part of the current deployment.",
         },
     ]
     apis = []
@@ -564,14 +668,21 @@ def registry(app):
         "features": features,
         "apis": apis,
         "stack": {
-            "frontend": "Flutter / Dart + browser documentation UI",
-            "backend": "FastAPI / Python",
-            "storage": "SQLite + encrypted document files",
-            "provider": status["provider"],
-            "text_model": status["model"],
-            "vision_model": status["vision_model"],
-            "retrieval": status["retrieval"],
-            "deployment": "PC-hosted; network access depends on configured proxy",
+            "mobile apps": "Flutter / Dart: Med.ai (Android, iPhone CI build) and Med.ai Driver (Android)",
+            "web": "Operator portal and this documentation: plain HTML, CSS and JavaScript served by the backend",
+            "backend": "FastAPI / Python in Docker",
+            "storage": (
+                "Turso (libSQL), records encrypted before storage"
+                if dbcompat.turso_settings()
+                else "SQLite, records encrypted before storage"
+            ),
+            "deployment": "Render free web service" if os.getenv("RENDER") else "Self-hosted",
+            "ai provider": status["provider"],
+            "text model": status["model"],
+            "vision model": status["vision_model"],
+            "health retrieval": "BM25 + glossary query rewriting + rank fusion over MedlinePlus",
+            "report retrieval": status["retrieval"],
+            "integrations": "Arogga, OSRM / OpenStreetMap, Firebase Cloud Messaging",
         },
         "system": {
             "docs_revision": VERSION,

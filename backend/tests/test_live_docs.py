@@ -471,3 +471,36 @@ def test_duration_can_be_reapplied_after_unused_window_end(docs, monkeypatch):
             json={"base_revision": d["revision"], "settings": settings},
         )
         assert r.status_code == 200 and r.json()["visible"] is True
+
+
+def test_untouched_draft_follows_seed_but_edits_are_kept(docs):
+    from app import live_docs
+
+    c, app, user, h, p = docs
+    store = app.state.store
+    with store.db() as db:
+        db.execute("UPDATE docs_state SET draft=? WHERE id=1", (store.encrypt({"old": True}),))
+    live_docs.initialize(store)
+    import json
+    assert live_docs.state(store)["draft"] == json.loads(json.dumps(live_docs.seed()))
+
+    d = c.get("/api/docs/admin", headers=h).json()
+    d["document"]["tagline"] = "Edited by the admin"
+    r = c.put(
+        "/api/docs/admin/draft",
+        headers=h,
+        json={"base_revision": d["revision"], "document": d["document"]},
+    )
+    assert r.status_code == 200, r.text
+    live_docs.initialize(store)
+    assert live_docs.state(store)["draft"]["tagline"] == "Edited by the admin"
+
+
+def test_live_features_reflect_server_configuration(docs):
+    c, app, user, h, p = docs
+    publish(c, h)
+    live = c.get("/api/docs/public").json()["live"]
+    names = {f["name"] for f in live["features"]}
+    assert {"Prescription scan", "AI health assistant (MedlinePlus RAG)", "Blood donation"} <= names
+    rag = next(f for f in live["features"] if f["name"].startswith("AI health assistant"))
+    assert "MedlinePlus topics" in rag["basis"]

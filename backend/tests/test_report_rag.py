@@ -157,7 +157,7 @@ def test_late_report_value_not_cut_to_first_550_characters(setup,monkeypatch):
 def test_provider_config_does_not_expose_key(setup):
  c,s,a,h,b,hb=setup
  health=c.get('/health').json()
- assert health['care_revision']=='live-docs-7'
+ assert health['care_revision']=='live-docs-8'
  assert health['report_rag']['generation_configured'] is True
  assert 'test-only-not-a-real-key' not in json.dumps(health)
 

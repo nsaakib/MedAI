@@ -1,139 +1,231 @@
-﻿# Med.ai — Flutter UI prototype
+﻿<div align="center">
 
-A responsive Flutter implementation of the MedAI One interactive prototype, including the later price and budget screens. Light surfaces, navy text, blue/violet accents, mint states, generous spacing, and responsive sidebar/mobile navigation.
+<img src="assets/medai_brand_mark.png" width="110" alt="Med.ai logo" />
 
-## 🎬 Project Demonstration
+# Med.ai
 
+**A family health companion for Bangladesh, in Bangla and English.**
 
+Prescription scanning · medicine reminders · live prices · AI health answers with sources · blood donation · emergency ambulance
 
-### Idea to Unicorn 2026 — Official Competition Demo
+[![Download Android app](https://img.shields.io/badge/Download-Android%20APK-3557ff?style=for-the-badge&logo=android&logoColor=white)](https://github.com/nsaakib/MedAI/releases/latest)
+[![Watch the demo](https://img.shields.io/badge/Watch-Demo%20video-e5484d?style=for-the-badge&logo=youtube&logoColor=white)](https://youtu.be/M9BDn0C7zi4)
 
+![Flutter](https://img.shields.io/badge/Flutter-3.35-02569B?logo=flutter&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-Python%203.11-009688?logo=fastapi&logoColor=white)
+![Platforms](https://img.shields.io/badge/Platforms-Android%20%7C%20iPhone%20%7C%20Web-8b3dff)
 
+<img src="docs/images/cover.jpg" width="820" alt="Med.ai" />
 
-Watch our 3-minute English demonstration showcasing Med.ai's AI-powered healthcare capabilities, prescription recognition, RAG-based medical report analysis, medication management, budget optimization, and Ambulance System.
+</div>
 
+---
 
+## Contents
 
-[![Watch Med.ai Demo](https://img.youtube.com/vi/M9BDn0C7zi4/hqdefault.jpg)](https://youtu.be/M9BDn0C7zi4)
+- [What Med.ai does](#what-medai-does)
+- [Three connected apps](#three-connected-apps)
+- [Screenshots](#screenshots)
+- [Demo video](#demo-video)
+- [How it works](#how-it-works)
+- [Download and install](#download-and-install)
+- [Run it yourself](#run-it-yourself)
+- [Project structure](#project-structure)
+- [Testing](#testing)
+- [Privacy and safety](#privacy-and-safety)
+- [More documentation](#more-documentation)
 
+## What Med.ai does
 
+Health information in Bangladesh is scattered: paper prescriptions, medicine prices, reminders, lab reports, doctors and emergency numbers all live in different places. Med.ai brings them into one app.
 
-**[▶ Watch the Official 3-Minute Demo](https://youtu.be/M9BDn0C7zi4)**
+| Feature | What it does |
+|---|---|
+| **Prescription scanning** | Reads Bangla and English handwriting from a photo and lists each medicine with dose, meal timing and duration. The user checks every field before saving. |
+| **Reminders** | Turns the prescription into a schedule. At dose time a full-screen alarm appears, even over other apps. |
+| **Today at a glance** | The home screen shows today's medicines and the next alarm. |
+| **Live prices** | Checks prices on Arogga for the full course and suggests cheaper brands with the same ingredient and strength. |
+| **One-tap cart** | Fills the Arogga cart with the right quantities. The user reviews and pays on Arogga. |
+| **AI health assistant** | Answers questions in Bangla, English or Banglish from MedlinePlus, and shows the sources for every answer. |
+| **Health numbers** | Blood pressure, sugar, weight and pulse, lab report trends, and a doctor directory. |
+| **Blood donation** | A blood request alerts only nearby donors with a matching blood group. |
+| **Emergency ambulance** | One button sends a request with the user's location to a partner ambulance center. |
 
+## Three connected apps
 
+| App | For | Where |
+|---|---|---|
+| **Med.ai** | Patients and families | Android APK ([Releases](https://github.com/nsaakib/MedAI/releases/latest)), iPhone build from CI |
+| **Med.ai Driver** | Ambulance drivers. The offer rings like an alarm, then the driver runs the trip with live GPS. | Android APK ([Releases](https://github.com/nsaakib/MedAI/releases/latest)), source in [`driver_app/`](driver_app) |
+| **Operator portal** | Ambulance centers. Shows requests, a live map, the fleet, drivers and an autopilot. | Web, served by the backend at [`/sos/portal`](https://medai-api-14ev.onrender.com/sos/portal) |
 
-\---
+## Screenshots
 
+<table>
+  <tr>
+    <td><img src="docs/images/scan.jpg" alt="Scan a prescription" /></td>
+    <td><img src="docs/images/alarm.jpg" alt="Full-screen medicine alarm" /></td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/prices.jpg" alt="Live prices and cheaper brands" /></td>
+    <td><img src="docs/images/chat.jpg" alt="AI health assistant with sources" /></td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/driver.jpg" alt="Med.ai Driver app" /></td>
+    <td><img src="docs/images/portal.jpg" alt="Operator portal" /></td>
+  </tr>
+</table>
 
+Personal details (patient information, names, phone numbers and home locations) are blurred in all screenshots and videos.
 
+## Demo video
 
-## Run in VS Code (Windows)
+**Idea to Unicorn 2026: official competition demo.** A 3-minute walkthrough in English.
 
+[![Watch the Med.ai demo](https://img.youtube.com/vi/M9BDn0C7zi4/hqdefault.jpg)](https://youtu.be/M9BDn0C7zi4)
 
+## How it works
 
-1. Install Flutter stable and the VS Code Flutter extension. Run `flutter doctor` and complete the Android or web prerequisites.
-2. Extract this ZIP and open the `med_ai_flutter` folder in VS Code.
-3. Open **Terminal â†’ New Terminal** in that folder.
-4. Generate platform runners once. You can run the included `setup.ps1` script (Windows) or `bash setup.sh` (macOS/Linux), which protects the supplied source while generating runners. Alternatively, run:
+### System architecture
+
+<img src="docs/images/architecture.jpg" alt="System architecture" />
+
+| Part | Technology |
+|---|---|
+| Mobile apps | Flutter (Android and iPhone), `flutter_local_notifications` for alarms, `flutter_map` with OpenStreetMap |
+| Backend | Python FastAPI in Docker, hosted on Render (free plan) |
+| Database | Turso (libSQL). User data is encrypted with a server key before it is stored. |
+| AI | Groq: a vision model reads prescriptions, a chat model writes answers |
+| Health knowledge | MedlinePlus topics, bundled with the backend |
+| Integrations | Arogga (prices and cart), OSRM / OpenStreetMap (routes and maps), Firebase Cloud Messaging (blood alerts) |
+
+### How the AI answers (RAG)
+
+<img src="docs/images/rag.jpg" alt="Retrieval-augmented generation pipeline" />
+
+1. **Question:** in Bangla, English or Banglish, for example *"matha betha korche"*.
+2. **Rewrite:** an offline glossary turns it into medical terms, such as *"headache"*.
+3. **Search:** BM25 search over 4,517 MedlinePlus passages, with rank fusion.
+4. **Context:** only the best-matching topics are passed on.
+5. **Answer:** the model must cite its sources as `[M1]`, `[M2]`.
+
+**Corrective check:** if no source supports an answer, it is labelled as general information and no sources are shown. Each question uses a single model call, which fits the Groq free tier.
+
+## Download and install
+
+The latest APKs are on the [Releases page](https://github.com/nsaakib/MedAI/releases/latest).
+
+1. Download `MedAI.apk` (patients and families) or `MedAI-Driver.apk` (ambulance drivers) on an Android phone.
+2. Open the file. If Android asks, allow installing apps from this source.
+3. Both apps connect to the hosted backend. Nothing else needs to be set up.
+
+The operator portal needs no install: open [`/sos/portal`](https://medai-api-14ev.onrender.com/sos/portal) in a browser and sign in with a partner account.
+
+> The hosted backend runs on a free plan. After a quiet period the first request can take up to a minute while the server wakes up.
+
+## Run it yourself
+
+### Backend
+
+Requires Python 3.11 or 3.12.
 
 ```powershell
-flutter create --project-name med_ai --platforms=android,ios,web .
+./START_BACKEND.ps1          # Windows: creates the venv, installs, initialises and starts the API
+```
+
+or by hand:
+
+```bash
+cd backend
+python -m venv .venv && . .venv/bin/activate
+pip install -r requirements.txt
+python -m app.manage init
+uvicorn app.server:app --host 0.0.0.0 --port 8000
+```
+
+Main settings are environment variables. [`render.yaml`](render.yaml) lists them with comments. Secrets are never stored in this repository.
+
+| Variable | Purpose |
+|---|---|
+| `MEDAI_ENCRYPTION_KEY` | Encrypts stored user data. Keep a private copy. |
+| `MEDAI_TURSO_URL`, `MEDAI_TURSO_TOKEN` | Database |
+| `GROQ_API_KEY` | AI answers and prescription reading |
+| `MEDAI_FCM_SERVICE_ACCOUNT` | Optional: blood request push alerts |
+
+### Med.ai app
+
+Requires Flutter 3.35 or later.
+
+```bash
 flutter pub get
-flutter analyze
-flutter test
-flutter run -d chrome
+flutter run --dart-define=API_BASE_URL=http://<your-pc-ip>:8000
 ```
 
-Flutter creates the platform boilerplate around the supplied app source. It should retain existing files; keep your original ZIP as a backup. If a default counter test is generated, remove that generated test only; retain `budget_test.dart` and `widget_test.dart` from this package.
+Release build against the hosted backend:
 
-For Android, start an emulator or connect a phone with USB debugging enabled, run `flutter devices`, then `flutter run -d DEVICE_ID`. iOS requires macOS/Xcode.
-
-**No API key is needed for this prototype.** The Google Maps button launches a search externally; it does not call Places API or display live pharmacy data in the app.
-
-## Ambulance booking
-
-See [Ambulance operations](AMBULANCE_OPERATIONS.md) for USB setup, provider configuration, testing, and implementation references.
-
-Open **Emergency Ambulance** from Med.ai to set a pickup on the map, select a destination hospital if known, and choose a vehicle category. Partner staff and drivers use `/sos/portal` with their existing Med.ai roles. A matched partner has about 90 seconds to respond. **Approve and notify best driver** reserves the highest-ranked eligible vehicle and offers the job to its driver. Dispatch is confirmed after driver acceptance.
-
-Live street tiles use the existing `MEDAI_TILE_URL` and `MEDAI_TILE_ATTRIBUTION`. The SOS sandbox falls back to OpenStreetMap tiles. Set `MEDAI_SOS_ROUTING_URL` for live use or `MEDAI_SOS_SANDBOX_ROUTING_URL` for testing to the HTTPS base URL of an approved OSRM-compatible provider. The backend sends pickup and vehicle coordinates to that provider during accepted assignments. GPS markers remain available when routing is unavailable. The driver must opt into location sharing and keep the HTTPS portal open on their phone.
-
-Use the existing SOS sandbox to exercise the full flow with fictional bookings and separate patient, operator, and driver sessions.
-
-## iOS photo/camera permissions
-
-After generating the iOS runner, add these entries inside the top-level `<dict>` in `ios/Runner/Info.plist` before testing photo capture:
-
-```xml
-<key>NSCameraUsageDescription</key>
-<string>Take a photo of your prescription or medical report.</string>
-<key>NSPhotoLibraryUsageDescription</key>
-<string>Select a prescription or medical report for preview.</string>
+```bash
+flutter build apk --release --dart-define=API_BASE_URL=https://medai-api-14ev.onrender.com
 ```
 
-This implementation only picks still images and does not require microphone permission. Android image_picker uses the platform picker/camera; do not add broad storage permissions. Browser camera behavior depends on browser/device support; Choose image and Try a demo document are always the intended fallbacks.
+Blood alerts also need `FIREBASE_API_KEY`, `FIREBASE_APP_ID`, `FIREBASE_SENDER_ID` and `FIREBASE_PROJECT_ID` as `--dart-define` values.
 
-## Included screens and behavior
+### Driver app
 
-* **Home:** large health overview, four quick stats, vertically stacked morning/afternoon/night medicines, taken toggles, total medicine cost, shortcut to AI assistant.
-* **Scan:** prescription/report mode, device camera and gallery picker, image preview, sample document, staged demo processing, editable extraction, review gate before confirming.
-* **Medicine editor:** name, strength, dosage form, frequency, meal, duration, route, special instruction, prescribed quantity, unit price, review checkbox.
-* **Medicines:** per-item prices, subtotal/delivery/total, reminder toggles, budget navigation.
-* **Budget:** validated budget input, live selected basket calculations, Included/Not Included states, affordable individual quantities, remaining amount/shortfall, session save.
-* **Nearby:** illustrative map with selectable pins/cards and real external Google Maps search by area or near me.
-* **Health:** sample metrics and trend graphics, device-integration explanation.
-* **AI assistant:** interactive message UI with explicitly scripted demo replies.
-* **Care finder:** category/area selection and real external Google Maps search.
-* **Records:** sample record details and current saved budget plan.
-* **Settings:** demo profile, privacy preference preview, integration transparency.
+```bash
+cd driver_app
+flutter pub get
+flutter build apk --release --dart-define=API_BASE_URL=https://medai-api-14ev.onrender.com
+```
 
-## Exact budget example
+### iPhone
 
-|Item|Quantity|Unit price|Total|
-|-|-:|-:|-:|
-|Demo Medicine A|30|৳10|৳300|
-|Demo Medicine B|20|৳15|৳300|
-|Demo Medicine C|10|৳20|৳200|
+The [iPhone build workflow](.github/workflows/ios.yml) builds an unsigned `.ipa` on GitHub Actions. It can be installed with a free Apple ID through a sideloading tool. Push notifications need a paid Apple Developer account, so blood alerts do not reach sideloaded iPhone builds.
 
-All medicines: ৳800 + ৳50 delivery = ৳850.
-Default budget: ৳650. A and B selected: ৳600 + ৳50 = ৳650. C is Not Included. Remaining budget: ৳0.
+## Project structure
 
-`Affordable individually` means `min(prescribed quantity, floor(max(0, budget âˆ’ delivery) / unit price))`. Each line independently uses the entire budget; these quantities are not a jointly optimized basket and are not dose recommendations. Selection includes/excludes whole prescribed quantities. An empty basket has no delivery fee. No clinical priority or automatic dose rationing is implemented.
+```text
+lib/                 Med.ai Flutter app
+  screens/           Screens: scan, medicines, prices, chat, health, blood, SOS ...
+  services/          API client, reminders, blood alerts
+driver_app/          Med.ai Driver Flutter app
+backend/
+  app/               FastAPI app: extraction, RAG, prices, blood, ambulance dispatch
+  app/sos_web/       Operator portal (web)
+  tests/             Backend tests (pytest)
+test/                Flutter tests
+docs/images/         README images
+render.yaml          Render deployment blueprint
+```
 
-## What is real and what is demo
+## Testing
 
-**Real local behavior:** navigation, image selection/capture via image_picker, preview, form validation/editing, review flags, arithmetic, basket selections, preference/taken toggles, session state, message entry, external map search.
+```bash
+flutter analyze && flutter test        # app: 177 tests
+cd backend && python -m pytest -q      # backend: 329 tests
+```
 
-**Demo:** OCR/AI extraction (fixed sample values regardless of image), medicine names/prices, laboratory values, pharmacy cards/distances/map, health readings, chat replies, reminders, device connections, records/profile. No order, payment, notifications, diagnosis, authentication, cloud upload or stock lookup occurs. State is in memory only and resets on restart. Photo bytes remain in app memory and are not sent to an AI service.
+## Privacy and safety
 
-## Source organization
+- Med.ai does not replace a doctor. Answers show their sources, and urgent symptoms point to emergency help.
+- Prescription photos are read by AI only after the user agrees, and every medicine is a draft the user checks before saving.
+- User data is encrypted before it is stored.
+- Ambulance offers show patient details to the driver only after the driver accepts.
+- Blood alerts carry only the blood group, bag count and hospital, never phone numbers.
 
-* `lib/main.dart`: theme and responsive navigation shell.
-* `lib/models.dart`: shared local state and budget arithmetic.
-* `lib/widgets/ui.dart`: shared visual components.
-* `lib/screens/dashboard.dart`: home.
-* `lib/screens/scan.dart`: document/photo and review flow.
-* `lib/screens/medicines.dart`: editor, price summary, budget calculator.
-* `lib/screens/other.dart`: pharmacy map illustration, health, chat, care, records, settings.
-* `test/budget_test.dart`: budget, delivery, quantity bounds, price-edit regression tests.
-* `test/widget_test.dart`: responsive dashboard and budget input tests.
+## More documentation
 
-## Connect production services later
+| Document | Topic |
+|---|---|
+| [backend/API.md](backend/API.md) | Backend API |
+| [AMBULANCE_OPERATIONS.md](AMBULANCE_OPERATIONS.md) | Running the ambulance service |
+| [AMBULANCE_DECISIONS.md](AMBULANCE_DECISIONS.md) | Dispatch design decisions |
+| [AROGGA_INTEGRATION.md](AROGGA_INTEGRATION.md) | Prices and cart |
+| [OCR_MODEL_INTEGRATION.md](OCR_MODEL_INTEGRATION.md) | Prescription reading |
+| [PHARMACY_MAP.md](PHARMACY_MAP.md) | Pharmacy map |
+| [VALIDATION.md](VALIDATION.md) | Validation notes |
 
-Replace the fixed scan outputs with your OCR backend and map its eight extraction fields to `Medicine`. Retain explicit user review and uncertainty. Fetch medicine prices and stock from a pharmacy/inventory integration. Replace sample pharmacy cards with server-side Places Nearby Search results; restrict keys and configure billing quotas. Add secure persistence/authentication, real notification scheduling, and authorized device APIs as separate integrations.
+---
 
-Do not put a private AI/Places web-service key in Dart source. A publicly shipped mobile app cannot keep such a secret.
-
-## Validation status
-
-See `VALIDATION.md` for what was checked in the build environment. Run the Flutter checks above on your machine before treating this as a tested mobile build.
-
-## Official setup references
-
-* https://docs.flutter.dev/reference/create-new-app
-* https://docs.flutter.dev/cookbook/design/themes
-* https://pub.dev/packages/image_picker
-* https://pub.dev/packages/url_launcher
-
-
-
+<div align="center">
+Built for Bangladesh · Idea to Unicorn 2026
+</div>

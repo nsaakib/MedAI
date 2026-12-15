@@ -9,7 +9,7 @@
 Prescription scanning · medicine reminders · live prices · AI health answers with sources · blood donation · emergency ambulance
 
 [![Download Android app](https://img.shields.io/badge/Download-Android%20APK-3557ff?style=for-the-badge&logo=android&logoColor=white)](https://github.com/nsaakib/MedAI/releases/latest)
-[![Watch the demo](https://img.shields.io/badge/Watch-Demo%20video-e5484d?style=for-the-badge&logo=youtube&logoColor=white)](https://youtu.be/M9BDn0C7zi4)
+[![Watch the video](https://img.shields.io/badge/Watch-Promo%20video-e5484d?style=for-the-badge&logo=youtube&logoColor=white)](https://youtu.be/tkO6Cqo9Dmg)
 
 ![Flutter](https://img.shields.io/badge/Flutter-3.35-02569B?logo=flutter&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-Python%203.11-009688?logo=fastapi&logoColor=white)
@@ -79,6 +79,10 @@ Health information in Bangladesh is scattered: paper prescriptions, medicine pri
 Personal details (patient information, names, phone numbers and home locations) are blurred in all screenshots and videos.
 
 ## Demo video
+
+**Promo video:** the Med.ai app, the Driver app and the operator portal, then the architecture and the RAG pipeline (2.5 minutes).
+
+[![Watch the Med.ai promo video](https://img.youtube.com/vi/tkO6Cqo9Dmg/hqdefault.jpg)](https://youtu.be/tkO6Cqo9Dmg)
 
 **Idea to Unicorn 2026: official competition demo.** A 3-minute walkthrough in English.
 

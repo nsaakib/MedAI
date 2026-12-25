@@ -2,6 +2,19 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+// Some prescriptions put the strength only in the medicine name.
+String lookupStrength(String name, String strength) {
+  final suffix = RegExp(
+    r'^[a-z][a-z -]*\s+(\d+(?:\.\d+)?)\s*(mg|mcg|g|iu)$',
+    caseSensitive: false,
+  ).firstMatch(name.trim());
+  if (suffix == null ||
+      (strength.trim().isNotEmpty && strength.trim() != suffix[1])) {
+    return strength;
+  }
+  return '${suffix[1]}${suffix[2]!.toLowerCase()}';
+}
+
 class ApiError implements Exception {
   ApiError(this.status, this.message);
   final int status;

@@ -47,7 +47,7 @@ Future<String?> updateAllPrices(
       // when known. Differences are shown below; the user decides.
       final response = await s.api.request('POST', '/market/resolve', {
         'name': med.name,
-        'strength': med.strength,
+        'strength': lookupStrength(med.name, med.strength),
         'form': med.form,
       });
       found.add((original: med, quote: Map<String, dynamic>.from(response as Map)));

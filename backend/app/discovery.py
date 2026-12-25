@@ -184,6 +184,12 @@ def resolve_listing(market, name, strength, form):
     name, strength, form = ascii_units(name).strip(), ascii_units(strength).strip(), form_text(form)
     if has_bangla(name):
         return _resolve_bangla(market, name, strength, form)
+    # Older clients may send the strength only as part of the name.
+    suffix = re.fullmatch(
+        r"[a-z][a-z -]*\s+(\d+(?:\.\d+)?)\s*(mg|mcg|g|iu)", name, re.I
+    )
+    if suffix and strength in ("", suffix[1]):
+        strength = suffix[1] + suffix[2].casefold()
     from .market import BASE
     base = brand_key(name, strength) if strength else name.casefold().strip()
     urls = {}

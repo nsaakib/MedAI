@@ -46,7 +46,7 @@ class _PriceLookupLiveState extends State<PriceLookupLive> {
     try {
       final q = await Scope.of(context).api.request('POST', '/market/resolve', {
         'name': med.name,
-        'strength': med.strength,
+        'strength': lookupStrength(med.name, med.strength),
         'form': med.form,
       });
       if (mounted) setState(() => quote = Map<String, dynamic>.from(q));

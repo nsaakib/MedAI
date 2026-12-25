@@ -45,12 +45,8 @@ Future<String?> updateAllPrices(
     try {
       // Searched like a person would: the name, plus the strength and form
       // when known. Differences are shown below; the user decides.
-      final response = await s.api.request('POST', '/market/resolve', {
-        'name': med.name,
-        'strength': lookupStrength(med.name, med.strength),
-        'form': med.form,
-      });
-      found.add((original: med, quote: Map<String, dynamic>.from(response as Map)));
+      final response = await s.api.resolvePrice(med.name, med.strength, med.form);
+      found.add((original: med, quote: response));
     } catch (e) {
       // A readable reason, translated; never "Bad state: ..." or a raw error.
       final reason = e is StateError

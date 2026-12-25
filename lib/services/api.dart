@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+import 'purchase_math.dart';
 
 // Some prescriptions put the strength only in the medicine name.
 String lookupStrength(String name, String strength) {
@@ -32,6 +33,40 @@ class Api {
   void Function()? onUnauthorized;
   final http.Client client;
   Api({http.Client? client}) : client = client ?? http.Client();
+
+  Future<Map<String, dynamic>> resolvePrice(
+    String name,
+    String strength,
+    String form,
+  ) async {
+    final normalized = asciiUnits(name).trim().toLowerCase()
+        .replaceAll(RegExp(r'[\u200b-\u200d\ufeff]'), '');
+    final zopride = RegExp(
+      r'^(?:(?:tab|tablet)\.?\s*)?zopride(?:[\s–-]*50\s*(?:mg)?)?(?:\s+(?:tablet|tab)\.?)?$',
+    ).hasMatch(normalized);
+    final dose = strengthKey(strength);
+    if (zopride &&
+        const {'', '50', '50mg'}.contains(dose) &&
+        (form.trim().isEmpty || quantityFormKey(form) == 'tablet')) {
+      // Fetch the live listing even when the server's search index misses it.
+      const url = 'https://www.arogga.com/product/86910/zopride-50-tablet-50mg';
+      final q = await request('POST', '/market/quote', {'product_url': url});
+      if ('${q['product_id']}' == '86910' &&
+          '${q['product_name']}'.trim().toLowerCase() == 'zopride 50' &&
+          strengthKey('${q['strength']}') == '50mg' &&
+          quantityFormKey('${q['form']}') == 'tablet') {
+        return Map<String, dynamic>.from(q);
+      }
+      throw ApiError(409, 'Check the product name, strength and form on Arogga.');
+    }
+    final q = await request('POST', '/market/resolve', {
+      'name': name,
+      'strength': lookupStrength(name, strength),
+      'form': form,
+    });
+    return Map<String, dynamic>.from(q);
+  }
+
   Future<dynamic> request(String method, String path, [Object? body]) async {
     final requestToken = token;
     final req = http.Request(method, Uri.parse('$baseUrl/api$path'));

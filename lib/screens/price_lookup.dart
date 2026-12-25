@@ -44,12 +44,10 @@ class _PriceLookupLiveState extends State<PriceLookupLive> {
       confirmed = false;
     });
     try {
-      final q = await Scope.of(context).api.request('POST', '/market/resolve', {
-        'name': med.name,
-        'strength': lookupStrength(med.name, med.strength),
-        'form': med.form,
-      });
-      if (mounted) setState(() => quote = Map<String, dynamic>.from(q));
+      final q = await Scope.of(context).api.resolvePrice(
+        med.name, med.strength, med.form,
+      );
+      if (mounted) setState(() => quote = q);
     } catch (e) {
       if (mounted) setState(() => error = e is ApiError ? e.message : '$e');
     } finally {

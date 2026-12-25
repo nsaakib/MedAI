@@ -82,16 +82,9 @@ class _BrandChoicesState extends State<_BrandChoices> {
         Map<String, dynamic>? q;
         var reached = true;
         try {
-          final response = await widget.state.api.request(
-            'POST',
-            '/market/resolve',
-            {
-              'name': raw['name'],
-              'strength': raw['strength'],
-              'form': raw['form'],
-            },
+          q = await widget.state.api.resolvePrice(
+            raw['name'], raw['strength'], raw['form'],
           );
-          q = Map<String, dynamic>.from(response as Map);
           final same =
               strengthKey(raw['strength'] as String) ==
                   strengthKey(q['strength'] as String) &&

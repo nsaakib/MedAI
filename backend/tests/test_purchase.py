@@ -104,7 +104,8 @@ def test_ambiguous_or_disagreeing_source_data_is_not_used(changes):
 
 
 @pytest.mark.parametrize("strength", ["", "50", "50 MG"])
-def test_zopride_strength_in_name(strength):
+@pytest.mark.parametrize("name", ["ZOPRIDE 50 MG", "Tab. ZOPRIDE 50 MG"])
+def test_zopride_strength_in_name(strength, name):
     from app.discovery import resolve_listing
 
     class Market:
@@ -114,7 +115,7 @@ def test_zopride_strength_in_name(strength):
         def quote(self, url):
             return {"product_name": "Zopride 50", "strength": "50mg", "form": "tablet"}
 
-    url, notes = resolve_listing(Market(), "ZOPRIDE 50 MG", strength, "Tab")
+    url, notes = resolve_listing(Market(), name, strength, "Tab")
     assert url.endswith("/zopride-50-tablet-50mg")
     assert notes == []
 

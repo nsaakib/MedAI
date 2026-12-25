@@ -184,6 +184,9 @@ def resolve_listing(market, name, strength, form):
     name, strength, form = ascii_units(name).strip(), ascii_units(strength).strip(), form_text(form)
     if has_bangla(name):
         return _resolve_bangla(market, name, strength, form)
+    # A prescription can include the tablet label in the brand field.
+    if not form or re.fullmatch(r"tab(?:let)?s?\.?", form, re.I):
+        name = re.sub(r"^tab(?:let)?(?:\.\s*|\s+)", "", name, flags=re.I)
     # Older clients may send the strength only as part of the name.
     suffix = re.fullmatch(
         r"[a-z][a-z -]*\s+(\d+(?:\.\d+)?)\s*(mg|mcg|g|iu)", name, re.I

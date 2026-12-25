@@ -457,10 +457,28 @@ def test_partial_affordability_is_visible_without_changing_prescription():
     p = build_plan([med(quantity=20)], {'q1': quote()}, 2000, 0, stamp=200)
     assert p['rows'][0]['affordable_units'] == 10
     assert p['rows'][0]['prescribed_units'] == 20
-    assert not p['rows'][0]['included']
+    assert p['rows'][0]['included'] and p['rows'][0]['packs'] == 1
+    assert p['incomplete'] and p['cart_ready']
     p = build_plan([med(quantity=20)], {'q1': quote()}, 2280, 0, stamp=200)
     assert p['rows'][0]['included'] and p['cart_ready']
     assert p['selected_total_minor'] == 2280
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_remaining_budget_buys_six_of_thirteen_strips(reverse):
+    rows = [med("large", quantity=130), med("small", quantity=10, quote_id="q2")]
+    quotes = {
+        "q1": quote(pack_price_minor=10800),
+        "q2": quote(pack_price_minor=33080, product_id=99, quote_id="q2"),
+    }
+    p = build_plan(rows[::-1] if reverse else rows, quotes, 105000, 5000, stamp=200)
+    large = next(r for r in p["rows"] if r["medicine_id"] == "large")
+    assert large["required_packs"] == 13 and large["packs"] == 6
+    assert large["purchase_units"] == 130 and large["supplied_units"] == 60
+    assert large["line_total_minor"] == 64800
+    assert p["known_full_total_minor"] == 178480
+    assert p["selected_total_minor"] == 102880 and p["remaining_minor"] == 2120
+    assert p["incomplete"] and p["cart_ready"]
 
 
 def test_full_estimate_always_exposes_quantity_comparison():

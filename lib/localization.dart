@@ -1517,7 +1517,7 @@ const _redesignBangla = <String, String>{
   "Medicines in this order": "এই অর্ডারের ওষুধ",
   "Added": "যোগ হয়েছে",
   "Not added yet": "এখনো যোগ হয়নি",
-  "Real Arogga page · inside the app": "Arogga-র আসল পাতা · অ্যাপের ভেতরে",
+  "Selected {count} of {total} required packs": "প্রয়োজনীয় {total} প্যাকেটের মধ্যে {count}টি যোগ হয়েছে",
 
   "Settings (chat)": "সেটিং",
 

@@ -878,39 +878,7 @@ class _AroggaCartLiveState extends State<AroggaCartLive> {
                     ? LinearProgressIndicator(value: progress / 100)
                     : null,
               ),
-              Expanded(
-                child: Stack(
-                  children: [
-                    Positioned.fill(
-                      child: WebViewWidget(controller: controller),
-                    ),
-                    Positioned(
-                      top: 8,
-                      right: 8,
-                      child: IgnorePointer(
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 6,
-                          ),
-                          decoration: const ShapeDecoration(
-                            color: Color(0xE6283A8C),
-                            shape: StadiumBorder(),
-                          ),
-                          child: Text(
-                            tr('Real Arogga page · inside the app'),
-                            style: const TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                              color: Colors.white,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              Expanded(child: WebViewWidget(controller: controller)),
               if (MediaQuery.sizeOf(c).height > 600)
                 Padding(
                   padding: const EdgeInsets.all(8),

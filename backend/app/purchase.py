@@ -35,6 +35,7 @@ def build_plan(medicines, quotes, budget, delivery, selected=None, stamp=None):
     stamp = now() if stamp is None else stamp
     rows, known_total, unknown = [], 0, 0
     remaining = None if budget is None else max(0, budget - delivery)
+    deferred = []
     for m in medicines:
         stock = m.get("stock_units")
         required = (0 if m.get("purchased") else m["quantity"]) if stock is None else max(
@@ -108,12 +109,30 @@ def build_plan(medicines, quotes, budget, delivery, selected=None, stamp=None):
             row["reason"] = "Not selected"
         elif remaining is not None and cost > remaining:
             row["reason"] = "Full prescribed quantity exceeds remaining budget"
+            if row["cart_eligible"]:
+                deferred.append(row)
         else:
             row["included"] = True
             row["reason"] = "Included"
             if remaining is not None:
                 remaining -= cost
         rows.append(row)
+    # Preserve full purchases first, then spend the remainder in list order.
+    for row in deferred:
+        q = row["quote"]
+        packs = remaining // q["pack_price_minor"]
+        if packs:
+            # Remaining only decreases, so this is below the original pack count.
+            cost = packs * q["pack_price_minor"]
+            row.update(
+                included=True,
+                reason="Included",
+                required_packs=row["packs"],
+                packs=packs,
+                supplied_units=packs * q["units_per_pack"],
+                line_total_minor=cost,
+            )
+            remaining -= cost
     included = [r for r in rows if r["included"]]
     subtotal = sum(r["line_total_minor"] for r in included)
     reserve = delivery if included else 0
@@ -139,12 +158,15 @@ def build_plan(medicines, quotes, budget, delivery, selected=None, stamp=None):
         "selected_total_minor": subtotal + reserve,
         "remaining_minor": None if budget is None else budget - subtotal - reserve,
         "shortfall_minor": None if budget is None or unknown else max(0, full - budget),
-        "incomplete": any(not r["included"] for r in need),
+        "incomplete": any(
+            not r["included"] or r["supplied_units"] < r["purchase_units"]
+            for r in need
+        ),
         "cart_ready": bool(included)
         and not duplicate_products
         and all(r["cart_eligible"] for r in included),
         "duplicate_products": duplicate_products,
-        "selection_rule": "Whole remaining purchase quantities in medicine-list order; prescription directions stay unchanged.",
+        "selection_rule": "Full quantities first, then affordable whole packs in medicine-list order.",
         "generated_at": stamp,
     }
 

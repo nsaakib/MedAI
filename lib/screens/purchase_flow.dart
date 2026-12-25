@@ -522,6 +522,12 @@ class _PurchaseFlowLiveState extends State<PurchaseFlowLive> {
     ),
   ];
 
+  Widget partialPackNotice(Map row) => small(
+    tr('Selected {count} of {total} required packs')
+        .replaceAll('{count}', digits(row['packs']))
+        .replaceAll('{total}', digits(row['required_packs'])),
+  );
+
   List<Widget> budgetForm(BuildContext c) => [
     Tile(
       outlined: false,
@@ -837,14 +843,15 @@ class _PurchaseFlowLiveState extends State<PurchaseFlowLive> {
                 color: row['included'] == true ? mint : muted,
               ),
               gap(8),
-              amount('Remaining purchase quantity', row['line_total_minor']),
+              amount('Estimated price', row['line_total_minor']),
+              if (row['required_packs'] != null) partialPackNotice(row),
               if (row['quote'] != null)
                 small(
                   tr(
                     'Buy ${row['packs']} whole pack(s) · ${row['supplied_units']} units supplied',
                   ),
                 ),
-              if (row['affordable_units'] != null)
+              if (row['affordable_units'] != null && row['required_packs'] == null)
                 small(
                   tr(
                     'Individually affordable: ${row['affordable_units']} / ${row['purchase_units'] ?? row['prescribed_units']} units to buy. Cost comparison only.',
@@ -1024,6 +1031,7 @@ class _PurchaseFlowLiveState extends State<PurchaseFlowLive> {
                 ),
               if (r['line_total_minor'] != null)
                 amount('Estimated price', r['line_total_minor']),
+              if (r['required_packs'] != null) partialPackNotice(r),
               if (r['included'] == true && r['cart_eligible'] != true)
                 small(
                   tr(

@@ -2,20 +2,33 @@ const assert=require('node:assert/strict');
 const {medaiCartStep,medaiLoginRequired,medaiOpenSupplierCart}=require('../assets/arogga_assistant.js');
 const quote={product_id:'42',variant_id:'43',product_name:'Test Brand',pack_label:'10 Tablets (1 Strip)',pack_price_minor:1140,target_packs:2,units_per_pack:10};
 function fixture(){
- const s={count:0,clicks:0,price:'৳11.40',title:'Test Brand',pack:'10 Tablets (1 Strip)',dialog:null,quantityKnown:true};
- const button=(text,action,aria='')=>({textContent:text,disabled:false,hidden:false,getClientRects:()=>[{}],scrollIntoView:()=>assert.fail('Product button must not jump the page'),getAttribute:n=>n==='aria-label'?aria:null,click:()=>{s.clicks++;action();}});
+ const s={showCart:true,badge:1,count:0,clicks:0,price:'৳11.40',title:'Test Brand',pack:'10 Tablets (1 Strip)',dialog:null,quantityKnown:true};
+ const button=(text,action,aria='')=>({textContent:text,closest:()=>null,disabled:false,hidden:false,getClientRects:()=>[{}],scrollIntoView:()=>assert.fail('Product button must not jump the page'),getAttribute:n=>n==='aria-label'?aria:null,click:()=>{s.clicks++;action();}});
  const add=button('Add To Cart',()=>{}),plus=button('+',()=>{},'Increase quantity');
  const scope={querySelectorAll:sel=>sel==='button'?s.count===0?[add]:[plus]:sel==='span'&&s.count>0?[{textContent:String(s.count)}]:[],querySelector:sel=>s.count>0&&s.quantityKnown?{value:String(s.count)}:null};
  const variant={parentElement:scope,querySelector:sel=>({textContent:sel.includes('label')?s.pack:s.price})};
  const root={querySelector:sel=>sel==='h1'?{textContent:s.title}:sel.startsWith('[data-pv-id=')?variant:null};
  const cart={hidden:false,disabled:false,getClientRects:()=>[{}],click:()=>{s.cartOpens=(s.cartOpens||0)+1;},
-  querySelectorAll:()=>s.badge===undefined?[]:[{textContent:String(s.badge)}]};
+  querySelectorAll:()=>s.badge===undefined?[]:[{getClientRects:()=>[{}],textContent:String(s.badge)}]};
  const cartImage={getAttribute:()=>s.cartAsset||'/assets/svg/icon-v2/cart.svg',closest:()=>cart};
  const doc={querySelectorAll:sel=>sel==='img[src]'?(s.showCart?[cartImage]:[]):sel==='input'?(s.loginFields||[]):(sel.includes('h4')?(s.picker?[s.picker]:[]):(s.dialog?[s.dialog]:[])),querySelector:()=>s.dialog,getElementById:id=>id==='product-42-variant-43'?root:null};
  const win={location:{protocol:'https:',hostname:'www.arogga.com'}};
  return {s,doc,win};
 }
 let f=fixture();f.win.location.hostname='evil.example';assert.equal(medaiCartStep(quote,f.doc,f.win).status,'blocked');assert.equal(f.s.clicks,0);
+// A lost response must not replay Add, including after a document change.
+f=fixture();
+const recovery={...quote,recovering:true,run_token:'exium'};
+f.win.location.search='?_medai_run=exium';
+assert.equal(medaiCartStep(recovery,f.doc,f.win).status,'waiting');
+assert.equal(f.s.clicks,0);
+f.win.__medaiUnclickedRun='exium';
+assert.equal(medaiCartStep(recovery,f.doc,f.win).status,'clicked');
+assert.equal(medaiCartStep(recovery,f.doc,f.win).status,'waiting');
+assert.equal(f.s.clicks,1);
+f.s.count=2;
+assert.equal(medaiCartStep(recovery,f.doc,f.win).status,'ready');
+assert.equal(f.s.clicks,1);
 f=fixture();f.s.price='৳12.00';assert.equal(medaiCartStep(quote,f.doc,f.win).status,'manual');assert.equal(f.s.clicks,0);
 f=fixture();f.s.title='Different Brand';assert.equal(medaiCartStep(quote,f.doc,f.win).status,'manual');
 f=fixture();f.s.pack='20 Tablets';assert.equal(medaiCartStep(quote,f.doc,f.win).status,'manual');
@@ -88,7 +101,7 @@ for (const rows of [
 ]) {
   f=fixture();
   medaiCartStep(quote,f.doc,f.win);
-  const rejected = showPicker(f,rows);
+  const rejected = showPicker(f,rows); f.win.__medaiPending.at -= 13000;
   assert.equal(medaiCartStep(quote,f.doc,f.win).status,'manual');
   assert.deepEqual(rejected,[]);
 }
@@ -106,8 +119,8 @@ function selectedFixture(text='20 Tablets (2 Strips)', price='৳21.60') {
   const f=fixture();
   f.s.price=price;f.s.showCart=true;f.s.badge=1;
   const scope=f.doc.getElementById('product-42-variant-43').querySelector('[data-pv-id="43"]').parentElement;
-  const b={textContent:text,disabled:false,hidden:false,getClientRects:()=>[{}],
-    getAttribute:()=>null,click:()=>{f.s.clicks++;}};
+  const b={textContent:text,closest:()=>null,disabled:false,hidden:false,getClientRects:()=>[{}],
+    closest:()=>null,getAttribute:()=>null,click:()=>{f.s.clicks++;}};
   const old=scope.querySelectorAll;
   scope.querySelectorAll=selector=>selector==='button'?[b]:old(selector);
   f.selectedButton=b;

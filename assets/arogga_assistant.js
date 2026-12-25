@@ -115,6 +115,7 @@ function medaiCartStep(q, doc = document, win = window) {
     // Initial product and price were checked before opening this exact menu.
     // Do not depend on underlying Add to Cart being visible behind the modal.
     win.__medaiPending = {...pending, phase:'picked', at:Date.now()};
+    win.__medaiUnclickedRun = null;
     picker.option.click();
     return {status:'clicked',before:pending.before,message:'Selected the requested quantity. Waiting for Arogga to confirm it.'};
   }
@@ -184,6 +185,11 @@ function medaiCartStep(q, doc = document, win = window) {
   if (selected && count === q.target_packs && !needsReconcile)
     return {status:'waiting',message:'Waiting for Arogga to confirm the selected quantity.'};
   if (count === q.target_packs && !needsReconcile) return {status:'waiting',message:'Waiting for cart indicator confirmation.'};
+  // A lost WebView reply is not permission to resend Add. Only advance
+  // an acknowledged increment, or the tracked picker handled above.
+  const untouched = q.run_token && win.__medaiUnclickedRun === q.run_token && !pending;
+  if (q.recovering && !untouched && !(sameItem && count > pending.before && pending.phase !== 'picked'))
+    return {status:'waiting',message:'Checking supplier quantity.'};
   const button = add || selected || plus;
   if (!button || button.disabled || button.getAttribute('aria-busy') === 'true' || button.closest('[disabled],[aria-disabled="true"],[inert],button[type="submit"]')) return {status:'waiting',message:'Waiting for supplier controls.'};
   // A server-rendered Next page can show an enabled button before React
@@ -193,6 +199,7 @@ function medaiCartStep(q, doc = document, win = window) {
     return {status:'waiting',message:'Waiting for the supplier button to become interactive.'};
   win.__medaiPending = {id:q.product_id,variant:q.variant_id,target:q.target_packs,
     phase:add ? 'add' : selected ? 'select' : 'increment',before:count,at:Date.now()};
+  win.__medaiUnclickedRun = null;
   button.click();
   return {status:'clicked',before:count,message:needsReconcile
     ? 'Restoring the reviewed quantity through Arogga’s quantity menu…'

@@ -235,6 +235,9 @@ class _AroggaCartLiveState extends State<AroggaCartLive> {
       return medaiGateResult('page_wait', 'Waiting for the assigned product; the previous page is still visible.');
     }
     if (medaiGateMatches && !${jsonEncode(allowAction)}) {
+      if (!${jsonEncode(request['recovering'])}) {
+        window.__medaiUnclickedRun = medaiGateToken;
+      }
       return medaiGateResult('page_ready', 'Product page opened; waiting for its controls to settle.');
     }
     try {
@@ -344,23 +347,25 @@ class _AroggaCartLiveState extends State<AroggaCartLive> {
             skipCurrent('Could not load the supplier product.');
             break;
           }
-          final rowDeadline = DateTime.now().add(const Duration(seconds: 42));
+          final rowDeadline = DateTime.now().add(const Duration(seconds: 65));
+          var recovering = false;
           var interrupted = false;
           final rowTimer = Stopwatch()..start();
           Duration? readySince;
           while (DateTime.now().isBefore(rowDeadline)) {
             var cycleDelay = cartProbeDelay(rowTimer.elapsed);
             if (!active(epoch)) return false;
+            final allowAction =
+                readySince != null &&
+                rowTimer.elapsed - readySince >=
+                    const Duration(milliseconds: 1800);
             try {
               // Allow actions only after the assigned page has been observed
               // ready for a short settling window. Re-check the token inside
               // JavaScript immediately before invoking the existing assistant.
-              final allowAction =
-                  readySince != null &&
-                  rowTimer.elapsed - readySince >=
-                      const Duration(milliseconds: 1800);
               final request = <String, dynamic>{
                 ...q,
+                'recovering': recovering,
                 'target_packs': packs,
                 'run_token': token,
                 'deadline_ms': DateTime.now()
@@ -371,12 +376,13 @@ class _AroggaCartLiveState extends State<AroggaCartLive> {
                   .runJavaScriptReturningResult(
                     guardedCartStep(script, request, token, allowAction),
                   )
-                  .timeout(bridgeWait);
+                  .timeout(allowAction ? const Duration(seconds: 16) : bridgeWait);
               if (decoded is String) decoded = jsonDecode(decoded);
               if (decoded is String) decoded = jsonDecode(decoded);
               final result = Map<String, dynamic>.from(decoded as Map);
               if (!active(epoch)) return false;
               final outcome = result['status'];
+              if (outcome == 'clicked') recovering = false;
               cycleDelay = cartProbeDelay(
                 rowTimer.elapsed,
                 justClicked: outcome == 'clicked',
@@ -428,15 +434,18 @@ class _AroggaCartLiveState extends State<AroggaCartLive> {
                   'Item ${item + 1}/${widget.rows.length}: $lastStep';
               if (status != nextStatus) setState(() => status = nextStatus);
             } on TimeoutException {
+              if (!active(epoch)) return false;
               lastStep =
                   'The supplier view stopped responding. Quantity was not confirmed.';
-              // A timed-out mutation may still be in flight. Do not retry it
-              // or assume the item was saved; the user can review the cart.
-              break;
+              // An expired JS request cannot start a new action. If a click
+              // already ran, only advance on evidence of supplier progress.
+              if (allowAction) recovering = true;
+              setState(() => status = 'Checking supplier quantity.');
             } catch (e) {
               // Navigation can briefly make JavaScript unavailable. Keep an
               // actionable error category without logging prescription data.
               if (!active(epoch)) return false;
+              if (allowAction) recovering = true;
               readySince = null;
               lastStep = 'Supplier bridge/result error (${e.runtimeType}).';
               final nextStatus =

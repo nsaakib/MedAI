@@ -329,6 +329,15 @@ def test_duplicate_supplier_products_never_claim_an_automatic_cart_is_ready():
     assert result["duplicate_products"] is True and result["cart_ready"] is False
 
 
+def test_full_estimate_keeps_priced_packs_when_one_price_is_missing():
+    rows = [med("priced", quantity=130), med("unknown", quote_id=None)]
+    plan = build_plan(rows, {"q1": quote(pack_price_minor=10800)}, None, 5000, stamp=200)
+    assert plan["full_total_minor"] is None and plan["incomplete"]
+    assert plan["rows"][0]["included"] and plan["rows"][0]["packs"] == 13
+    assert not plan["rows"][1]["included"]
+    assert plan["selected_total_minor"] == 145400 and plan["cart_ready"]
+
+
 def test_zero_budget_and_unpriced_items_never_become_free_medicines():
     result = build_plan([med()], {"q1": quote()}, 0, 0, stamp=200)
     assert result["selected_total_minor"] == 0

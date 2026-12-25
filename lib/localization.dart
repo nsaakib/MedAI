@@ -989,6 +989,7 @@ const _primaryBangla = <String, String>{
   "Uploading securely and checking the report. Review opens when the upload finishes.":
       "নিরাপদে আপলোড ও রিপোর্ট যাচাই হচ্ছে। আপলোড শেষে পর্যালোচনা খুলবে।",
   "Use Full Estimate": "পূর্ণ হিসাব ব্যবহার করুন",
+  "Use estimate for priced medicines": "দাম জানা ওষুধের হিসাব ব্যবহার করুন",
   "Use Med.ai Assistant?": "Med.ai সহকারী ব্যবহার করবেন?",
   "Use This Price": "এই দাম ব্যবহার করুন",
   "Use This Product Listing": "এই পণ্য ব্যবহার করুন",

@@ -504,10 +504,12 @@ class _PurchaseFlowLiveState extends State<PurchaseFlowLive> {
       color: blue,
     ),
     ActionButton(
-      tr('Use Full Estimate'),
-      onTap: plan!['full_total_minor'] == null
-          ? null
-          : () => useBudget(c, false),
+      tr(plan!['full_total_minor'] == null
+          ? 'Use estimate for priced medicines'
+          : 'Use Full Estimate'),
+      onTap: (plan!['rows'] as List).any((r) => r['included'] == true)
+          ? () => useBudget(c, false)
+          : null,
     ),
     gap(12),
     ActionButton(

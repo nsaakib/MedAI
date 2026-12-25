@@ -13,10 +13,11 @@
 <button id="connect">লাইভ সংযোগ</button><button id="pause" hidden>বিরতি</button>
 <button id="out" hidden>সাইন আউট</button></div></nav></header>
 <main>
-<section class="intro"><div><small>ACTIVITY MONITOR</small><h1>অ্যাপে কী চলছে?</h1><p id="notice"></p></div>
+<section class="intro"><div><small>ACTIVITY MONITOR</small><h1>অ্যাপে কী চলছে?</h1><p id="account" hidden></p><p id="notice"></p></div>
 <div class="actions"><select id="period" aria-label="সময়"><option value="all">শেষ ৫০০ অনুরোধ</option><option value="today">আজ</option><option value="session">এই সেশন</option></select>
 <button id="guide">কীভাবে কাজ করে?</button></div></section>
 <div id="metrics"></div>
+<div class="actions"><p id="token-help" aria-live="polite"></p><button id="show-models" hidden>সব AI কল দেখুন</button></div>
 <div id="running" role="status"></div>
 <div class="grid">
 <section class="card feed"><div class="bar"><h2>কার্যক্রম</h2><span id="stamp"></span></div>
@@ -32,7 +33,7 @@
 </main>
 <dialog id="login"><form id="credentials"><h2>লাইভ সংযোগ</h2>
 <p>ফোনে যে Med.ai অ্যাকাউন্ট ব্যবহার করেন, সেই অ্যাকাউন্টে সাইন ইন করুন।</p>
-<div id="offline" hidden>এই ফাইলটি শুধু নমুনা দেখায়। মনিটর চালু করা সার্ভারের <b>/monitor</b> ঠিকানা খুলুন।</div>
+<div id="offline" hidden>লাইভ হিসাবের জন্য <a href="https://medai-api-14ev.onrender.com/monitor">Render-এর মনিটর পেজ</a> খুলুন।</div>
 <fieldset id="fields"><label>ইমেইল<input id="email" type="email" autocomplete="username" required></label>
 <label>পাসওয়ার্ড<input id="password" type="password" autocomplete="current-password" required></label>
 <button type="submit">সাইন ইন</button></fieldset>

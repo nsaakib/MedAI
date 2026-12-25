@@ -50,6 +50,19 @@ function render(){
     return true;
   });
   const all=rows.flatMap(calls), known=all.filter(c=>c.total!=null).length;
+  const anyModelCalls = events.some(e => calls(e).length > 0);
+  $('show-models').hidden = !token || !anyModelCalls;
+  if (!token) {
+    $('token-help').textContent = 'টোকেন দেখতে ফোনের Med.ai অ্যাকাউন্টে সাইন ইন করুন।';
+  } else if (!anyModelCalls) {
+    $('token-help').textContent = 'এই অ্যাকাউন্টে এখনো AI কলের রেকর্ড নেই। ফোনের AI Chat-এ নতুন সাধারণ প্রশ্ন পাঠিয়ে উত্তর আসা পর্যন্ত অপেক্ষা করুন।';
+  } else if (!all.length) {
+    $('token-help').textContent = 'বর্তমান ফিল্টারে AI কল নেই। সব AI কল দেখুন।';
+  } else if (!known) {
+    $('token-help').textContent = 'AI কলের রেকর্ড আছে। এই কলগুলোর মোট টোকেন প্রোভাইডার জানায়নি।';
+  } else {
+    $('token-help').textContent = '';
+  }
   $('metrics').replaceChildren();
   for(const [label,n] of [['মোট টোকেন',num(sum(all,'total'))],['মডেল কল',all.length],['টোকেনের হিসাব পাওয়া গেছে',known+' / '+all.length],['অনুরোধ',rows.length]]){
     const box=el('div',label);box.append(el('strong',n));$('metrics').append(box);
@@ -89,6 +102,8 @@ async function request(path,opts={}){
 function stop(){
   clearTimeout(timer);generation++;
   token=selected='';paused=false;events=[];running=[];configured=[];
+  $('account').hidden=true;
+  $('account').textContent='';
   $('query').value='';$('stamp').textContent='';
   $('pause').hidden=$('out').hidden=true;$('connect').hidden=false;
   $('status').textContent='Offline';$('status').className='';$('mode').textContent='—';
@@ -120,11 +135,14 @@ async function refresh(){
 $('credentials').onsubmit=async ev=>{
   ev.preventDefault();if(!safe)return;
   $('error').textContent='';$('fields').disabled=true;
-  const body=JSON.stringify({email:$('email').value,password:$('password').value});
+  const email = $('email').value.trim().toLowerCase();
+  const body=JSON.stringify({email,password:$('password').value});
   $('password').value='';
   try{
     const d=await request('auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body});
     token=d.token;start=stamp();$('login').close();$('connect').hidden=true;
+    $('account').textContent = 'এই অ্যাকাউন্টের হিসাব · ' + email;
+    $('account').hidden = false;
     $('pause').hidden=$('out').hidden=false;$('pause').textContent='বিরতি';refresh();
   }catch(e){$('error').textContent=e.message==='401'?'ইমেইল বা পাসওয়ার্ড মেলেনি।':'সাইন ইন করা যায়নি। সার্ভার যাচাই করুন।';}
   finally{$('fields').disabled=false;}
@@ -144,6 +162,13 @@ $('fields').hidden=!safe;$('offline').hidden=safe;
 $('connect').onclick=()=>$('login').showModal();
 $('guide').onclick=()=>$('help').showModal();
 $('config').onclick=()=>$('registry').showModal();
+$('show-models').onclick=()=>{
+  $('period').value='all';
+  $('kind').value='model';
+  $('query').value='';
+  selected='';
+  render();
+};
 document.querySelectorAll('.close').forEach(b=>b.onclick=()=>b.closest('dialog').close());
 for(const id of ['period','kind','query'])$(id).oninput=()=>{selected='';render();};
 stop();

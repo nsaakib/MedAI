@@ -6,6 +6,7 @@ from typing import Literal
 
 from fastapi import Depends, HTTPException
 import httpx
+from .usage import model_post, mark
 
 TOPICS = {
     'navigation': 'The Medicine List shows the saved prescription. From a medicine card, Brand alternatives shows exact known catalog matches. A preferred brand is a separate note; it does not change the prescription or automatically order anything.',
@@ -23,6 +24,7 @@ def public_guide(topic, language):
     content=TOPICS[topic]
     key=os.environ.get('GEMINI_API_KEY','').strip()
     if not key:
+        mark("Built-in guide")
         return {'text':content,'mode':'built_in'}
     model=os.environ.get('GEMINI_MODEL','gemini-2.5-flash')
     if not re.fullmatch(r'gemini-[a-zA-Z0-9.-]+',model):
@@ -31,7 +33,7 @@ def public_guide(topic, language):
             + ('Bengali' if language=='bn' else 'English')
             + '. Only explain the given software steps. No health or treatment advice.\n'+content)
     try:
-        response=httpx.post(f'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent',
+        response=model_post('gemini', model, 'App guide', f'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent',
             json={'contents':[{'parts':[{'text':prompt}]}],
                   'generationConfig':{'maxOutputTokens':768,'temperature':0.1}},
             headers={'x-goog-api-key':key},timeout=15,follow_redirects=False)
@@ -48,4 +50,5 @@ def public_guide(topic, language):
 def register_app_guide(app, auth):
     @app.get('/api/app-guide/{topic}')
     def help_topic(topic: Literal['navigation','sync','privacy'],lang: Literal['en','bn']='en',user=Depends(auth)):
+        mark("App guide request")
         return public_guide(topic,lang)

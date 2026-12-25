@@ -217,6 +217,8 @@ def register_purchase(app, store, auth, get_state):
 
     @app.post("/api/market/quote")
     def quote(body: QuoteRequest, user=Depends(auth)):
+        from .usage import mark
+        mark("Arogga product quote")
         try:
             result = app.state.market.quote(body.product_url)
         except MarketUnavailable as e:
@@ -246,6 +248,8 @@ def register_purchase(app, store, auth, get_state):
 
     @app.post("/api/market/resolve")
     def resolve(body: ResolveRequest, user=Depends(auth)):
+        from .usage import mark
+        mark("Arogga listing search")
         from .discovery import resolve_listing
         try:
             found = resolve_listing(app.state.market, body.name, body.strength, body.form)
@@ -281,6 +285,8 @@ def register_purchase(app, store, auth, get_state):
                 )
             }
             store.audit(db, user["id"], "shopping.estimated", "medicine-list")
+        from .usage import mark
+        mark("Whole pack calculation", len(medicines))
         return build_plan(
             medicines, quotes, body.budget_minor, body.delivery_minor, body.selected_ids
         )

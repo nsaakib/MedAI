@@ -49,6 +49,8 @@ def register_ocr_pilot(app, auth):
         return run_scan(req)
 
     def run_scan(req, names_only=False):
+        from .usage import mark
+        mark("Local routed OCR")
         start = perf_counter()
         if req.mode == 'page' and not detector.is_file():
             raise HTTPException(503, 'Full prescription mode needs the 03P expanded62 detector. Try a cropped field.')

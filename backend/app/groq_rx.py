@@ -21,6 +21,7 @@ from functools import lru_cache
 from pathlib import Path
 
 import httpx
+from .usage import model_post
 from fastapi import HTTPException
 from PIL import Image, ImageOps
 
@@ -177,7 +178,7 @@ def ask(image):
     if model.startswith('qwen/'):
         body['reasoning_effort'] = 'none'
     try:
-        r = httpx.post(URL, headers={'Authorization': 'Bearer ' + api_key}, json=body,
+        r = model_post('groq', model, 'Prescription vision', URL, headers={'Authorization': 'Bearer ' + api_key}, json=body,
                        follow_redirects=False, timeout=50)
     except httpx.HTTPError:
         raise HTTPException(503, 'The prescription reader could not be reached. Your photo is saved; retry later.') from None

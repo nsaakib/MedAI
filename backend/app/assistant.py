@@ -136,6 +136,8 @@ def register_assistant(app, store, auth):
 
     @app.post('/api/assistant/threads/{thread}')
     def ask(thread: str, body: Ask, user=Depends(auth)):
+        from .usage import mark
+        mark("Assistant request")
         if not body.consent or not body.question.strip():
             raise HTTPException(422, 'Enter a message and allow AI processing first.')
         if body.division not in ('', *DIVISIONS):

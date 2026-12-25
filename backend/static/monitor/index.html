@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Med.ai | Activity monitor</title>
+<link rel="stylesheet" href="monitor.css">
+<script defer src="monitor.js"></script>
+</head>
+<body>
+<header><nav><b><span class="logo">✚</span> Med.ai <i>/</i> Monitor</b>
+<div class="actions"><span id="status" role="status">Offline</span>
+<button id="connect">লাইভ সংযোগ</button><button id="pause" hidden>বিরতি</button>
+<button id="out" hidden>সাইন আউট</button></div></nav></header>
+<main>
+<section class="intro"><div><small>ACTIVITY MONITOR</small><h1>অ্যাপে কী চলছে?</h1><p id="notice"></p></div>
+<div class="actions"><select id="period" aria-label="সময়"><option value="all">শেষ ৫০০ অনুরোধ</option><option value="today">আজ</option><option value="session">এই সেশন</option></select>
+<button id="guide">কীভাবে কাজ করে?</button></div></section>
+<div id="metrics"></div>
+<div id="running" role="status"></div>
+<div class="grid">
+<section class="card feed"><div class="bar"><h2>কার্যক্রম</h2><span id="stamp"></span></div>
+<div class="tools"><input id="query" type="search" placeholder="মডেল, API বা ধাপ খুঁজুন" aria-label="অনুসন্ধান">
+<select id="kind" aria-label="ধরন"><option value="all">সব ধরনের কাজ</option><option value="model">AI calls</option><option value="scan">Vision / OCR</option><option value="rag">RAG</option><option value="cart">Arogga</option><option value="failed">Errors</option></select></div>
+<div id="list"></div></section>
+<aside class="card"><div class="bar"><h2>অনুরোধের ধাপ</h2><span id="mode"></span></div><div id="detail"></div></aside>
+</div>
+<section class="card"><div class="bar"><h2>মডেল অনুযায়ী টোকেন</h2><button id="config">সার্ভারের মডেল</button></div>
+<div class="scroll"><table><thead><tr><th>Provider / Model</th><th>Calls</th><th>Input</th><th>Output</th><th>Total</th><th>হিসাব মিলেছে</th></tr></thead><tbody id="models"></tbody></table></div>
+<p class="foot">— মানে প্রোভাইডার সংখ্যা জানায়নি। দেখানো যোগফল শুধু পাওয়া সংখ্যাগুলোর। টোকেনের হিসাব থেকে সরাসরি বিল নির্ধারণ করা যায় না।</p></section>
+<footer>সার্ভারের সময় মিলিসেকেন্ডে। ফোনের লোকাল স্ক্রিন, ক্যামেরা ও Arogga WebView-এর ক্লিক এখানে আসে না।</footer>
+</main>
+<dialog id="login"><form id="credentials"><h2>লাইভ সংযোগ</h2>
+<p>ফোনে যে Med.ai অ্যাকাউন্ট ব্যবহার করেন, সেই অ্যাকাউন্টে সাইন ইন করুন।</p>
+<div id="offline" hidden>এই ফাইলটি শুধু নমুনা দেখায়। মনিটর চালু করা সার্ভারের <b>/monitor</b> ঠিকানা খুলুন।</div>
+<fieldset id="fields"><label>ইমেইল<input id="email" type="email" autocomplete="username" required></label>
+<label>পাসওয়ার্ড<input id="password" type="password" autocomplete="current-password" required></label>
+<button type="submit">সাইন ইন</button></fieldset>
+<p id="error" role="alert"></p><button type="button" class="close">বন্ধ করুন</button></form></dialog>
+<dialog id="help"><h2>ফোন থেকে ল্যাপটপে</h2>
+<p>একই সার্ভার ও অ্যাকাউন্ট ব্যবহার করুন। লাইভ অবস্থায় ৩ সেকেন্ড পরপর আপডেট হয়। নতুন কাজের ধাপ দেখতে তালিকার সারিতে চাপুন।</p>
+<h3>01 · Prescription → Vision</h3><p>ছবি আপলোড, ক্লাউড ব্যবহারের সম্মতি এবং মডেলকে ছবি পাঠানো আলাদা ধাপ। Prescription vision দেখলে মডেলের নাম, HTTP ফল আর টোকেন দেখুন। ছবি দ্রুত পড়া মানেই ক্লাউড কল নয়। আগের লেখা বা লোকাল OCR-ও ব্যবহৃত হতে পারে।</p>
+<h3>02 · Search → RAG → Answer</h3><p>সাধারণ স্বাস্থ্য প্রশ্নে BM25 স্থানীয় MedlinePlus লাইব্রেরিতে প্রাসঙ্গিক লেখা খোঁজে। RRF ফলগুলো একত্র করে। ব্যক্তিগত রিপোর্টে নিজের অ্যাকাউন্টের অংশ বাছাই হয়। স্থানীয় অনুসন্ধানে ক্লাউড টোকেন লাগে না। বাছাই করা অংশ মডেলকে পাঠালে তা ইনপুটের অংশ হয়। পরিকল্পনা ও পুনর্বাছাইয়ের জন্য আলাদা মডেল কলও হতে পারে।</p>
+<h3>03 · Arogga → Budget → Cart</h3><p>সার্ভার পণ্য খুঁজে দাম ও প্যাক যাচাই করে। বাজেট থেকে ডেলিভারি সরিয়ে প্রথমে পূর্ণ পরিমাণ, এরপর বাকি টাকায় পূর্ণ প্যাক বেছে নেয়। ফোনে পণ্যের ID, ভ্যারিয়েন্ট, প্যাক ও দাম মিলিয়ে দৃশ্যমান বাটনে ক্লিক হয়। পরিমাণ ও কার্ট ব্যাজ ফোনে যাচাই হয়। সার্ভারের হিসাব কার্টে পণ্য যোগ হওয়ার প্রমাণ নয়।</p>
+<button class="close">বন্ধ করুন</button></dialog>
+<dialog id="registry"><h2>সার্ভারে সেট করা মডেল</h2><p>কোন মডেল সত্যিই চলেছে তা কার্যক্রম থেকে দেখুন।</p><div id="configured"></div><button class="close">বন্ধ করুন</button></dialog>
+</body></html>

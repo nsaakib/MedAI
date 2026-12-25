@@ -99,7 +99,10 @@ def medicine_answer(question, state, language, use_records):
             'saved_budget': budget}, ensure_ascii=False)},
     ]
     try:
-        answer = complete(prompt)
+        from .usage import stage, mark
+        mark("Saved medicines supplied", len(rows))
+        with stage("Medicine list answer"):
+            answer = complete(prompt)
     except HTTPException:
         return _fallback_list(rows, bn)
     # The M1/M2 labels keep the model grounded; patients don't need to see them.
@@ -144,7 +147,9 @@ def general_answer_with_sources(question, previous, language):
         ('Earlier questions in this chat, for context only:\n- ' + '\n- '.join(earlier) + '\n\nCurrent question: ')
         if earlier else '') + question})
     try:
-        return complete(prompt), []
+        from .usage import stage
+        with stage("General answer"):
+            return complete(prompt), []
     except HTTPException as exc:
         return (('এখন AI উত্তর দিতে পারছে না। একটু পরে আবার চেষ্টা করুন। ' if bn
                  else 'The AI cannot answer right now. Please try again shortly. ') + str(exc.detail)), []
@@ -161,7 +166,9 @@ def translate(answer, language):
         {'role': 'user', 'content': answer[:6000]},
     ]
     try:
-        return complete(prompt)
+        from .usage import stage
+        with stage("Translation"):
+            return complete(prompt)
     except HTTPException as exc:
         return (('এখন অনুবাদ করা গেল না। একটু পরে আবার চেষ্টা করুন। ' if bn
                  else 'Could not translate right now. Please try again shortly. ') + str(exc.detail))

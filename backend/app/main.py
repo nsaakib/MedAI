@@ -102,6 +102,8 @@ def create_app(directory=None, key=None, ocr_enabled=None, *, sos_sandbox=False)
             ).fetchone()
         if not user:
             raise HTTPException(401, "Session expired or invalid")
+        from .usage import bind
+        bind(user["id"])
         return dict(user)
 
     def clinician(user=Depends(auth)):
@@ -308,6 +310,8 @@ def create_app(directory=None, key=None, ocr_enabled=None, *, sos_sandbox=False)
                 previous = store.decrypt(previous["payload"])
                 if previous["sha256"] != digest:
                     raise HTTPException(409, "Upload ID already used for another image")
+                from .usage import mark
+                mark("Saved upload reused")
                 return with_report_details(previous)
         text = ""
         status = "manual_review_required"
@@ -330,6 +334,8 @@ def create_app(directory=None, key=None, ocr_enabled=None, *, sos_sandbox=False)
                     engine = "tesseract"
             except (FileNotFoundError, subprocess.SubprocessError):
                 status = "manual_review_required"
+        from .usage import mark
+        mark("Tesseract upload OCR" if ocr else "Upload without OCR")
         metadata = {
             "id": identifier,
             "kind": kind[:60],
@@ -621,6 +627,8 @@ def create_app(directory=None, key=None, ocr_enabled=None, *, sos_sandbox=False)
     register_ocr_pilot(app, auth)
     register_statistics(app, store, auth)
     register_knowledge(app, store, auth, clinician)
+    from .usage import register_usage
+    register_usage(app, store, auth)
     register_purchase(app, store, auth, get_state)
     register_pharmacies(app, auth)
     register_extraction(app, store, auth)

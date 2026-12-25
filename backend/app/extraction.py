@@ -140,6 +140,7 @@ def register_extraction(app, store, auth):
 
     @app.post("/api/documents/{identifier}/extract")
     def extract(identifier: str, body: ExtractRequest | None = None, user=Depends(auth)):
+        from .usage import mark
         with store.db() as db:
             row = db.execute(
                 "SELECT * FROM documents WHERE id=? AND user_id=?",
@@ -162,6 +163,7 @@ def register_extraction(app, store, auth):
         routed_failed = False
         provider = cloud_provider()
         if provider and not (body and body.allow_cloud):
+            mark("Awaiting cloud consent")
             # The photo stays on this server until the user agrees in the app.
             return {"status": "consent_required", "provider": provider, "document_id": identifier,
                     "candidates": [], "review_required": True}
@@ -193,6 +195,7 @@ def register_extraction(app, store, auth):
                     routed_failed = True
         if result is None or not result.candidates:
             adapter_text = result.raw_text if result is not None else ""
+            mark("Saved OCR text" if metadata.get("ocr_text") else "Adapter text" if adapter_text else "Local OCR fallback")
             text = metadata.get("ocr_text") or adapter_text or local_text(image, language)
             fallback = printed_candidates(text)
             if (adapter_failed or routed_failed) and not fallback:
@@ -201,6 +204,7 @@ def register_extraction(app, store, auth):
                 status="ready" if fallback else ("no_readable_medicines" if text else "not_configured"),
                 model_version="local-printed-ocr" if text else "none", raw_text=text, candidates=fallback,
             )
+        mark("Prescription candidates", len(result.candidates))
         payload = result.model_dump()
         payload.update(document_id=identifier, extracted_at=now(), review_required=True)
         if result.status == "not_configured":

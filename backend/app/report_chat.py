@@ -215,6 +215,9 @@ def retrieve(store, user_id, question, selected, phrases=None):
         if len(picked)>=6:break
         key=(item['document_id'],item['_index'])
         if key not in seen:picked.append(item);seen.add(key)
+    from .usage import mark
+    mark("Record chunks ranked", len(candidates))
+    mark("Record excerpts selected", len(picked))
     return [dict(label=f'R{i+1}',**{k:v for k,v in item.items() if not k.startswith('_')}) for i,item in enumerate(picked)]
 
 

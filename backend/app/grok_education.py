@@ -6,6 +6,7 @@ from threading import Lock, Thread
 from time import monotonic
 
 import httpx
+from .usage import model_post, mark
 
 
 FACTS = {
@@ -110,7 +111,7 @@ def _query(config):
         'Do not add numerical thresholds, medical advice, diagnoses, examples, or facts.')},
         {'role':'user','content':json.dumps(fixed,ensure_ascii=False)}]
     if name=='ollama':
-        res=httpx.post('http://127.0.0.1:11434/api/chat',trust_env=False,
+        res=model_post(name, model, 'Education glossary', 'http://127.0.0.1:11434/api/chat',trust_env=False,
             follow_redirects=False,timeout=150,
             json={'model':model,'messages':messages,'stream':False,'format':'json',
                   'options':{'num_ctx':8192,'num_predict':3600,'temperature':0}})
@@ -124,7 +125,7 @@ def _query(config):
             params['reasoning_effort']='low'
     else:
         params['max_tokens']=3000
-    res=httpx.post(base,follow_redirects=False,timeout=12,
+    res=model_post(name, model, 'Education glossary', base,follow_redirects=False,timeout=12,
                    headers={'Authorization':'Bearer '+key},json=params)
     res.raise_for_status()
     return json.loads(res.json()['choices'][0]['message']['content'])
@@ -137,6 +138,7 @@ def _public_glossary():
         return {}
     selected=config[:2]
     if _cached_provider==selected and monotonic() < _until:
+        mark("Cached glossary")
         return _cache
     if not LOCK.acquire(blocking=False):
         return _cache if _cached_provider==selected else {}

@@ -277,7 +277,9 @@ def plan(question, previous, complete):
     """Query rewriting + multi-query: offline by default, or by the model."""
     if not model_steps():
         return offline_plan(question, previous)
-    return model_plan(question, previous, complete)
+    from .usage import stage
+    with stage("RAG query planning"):
+        return model_plan(question, previous, complete)
 
 
 def model_plan(question, previous, complete):
@@ -348,9 +350,12 @@ def health_answer(question, previous, language, complete, form):
     english, phrases, health = plan(question, previous, complete)
     if not health:
         return None, []
+    from .usage import mark, stage
     candidates = search(phrases)
+    mark("BM25 + RRF candidates", len(candidates))
     if model_steps():
-        kept, enough = rerank(english, candidates, complete) if candidates else ([], False)
+        with stage("RAG reranking"):
+            kept, enough = rerank(english, candidates, complete) if candidates else ([], False)
     else:
         kept, enough = candidates, None  # the answer call judges the fit itself
     found = sources(kept) if kept and enough is not False else []
@@ -376,9 +381,12 @@ def health_answer(question, previous, language, complete, form):
         rules += (f'\nNo trusted source matched this question. Start the answer with exactly this line: "{label}"'
                   ', then give accurate, widely accepted information. If you are not sure, say so.')
         payload = {'question': question, 'earlier_questions': [q[:300] for q in previous[-3:]]}
-    answer = complete([{'role': 'system', 'content': rules},
+    mark("Health sources supplied", len(found))
+    with stage("Health answer"):
+        answer = complete([{'role': 'system', 'content': rules},
                        {'role': 'user', 'content': json.dumps(payload, ensure_ascii=False)}])
     cited = [s for s in found if f"[{s['label']}]" in answer]
+    mark("Health sources cited", len(cited))
     if not cited and label not in answer[:200]:
         answer = label + '\n\n' + answer
     return answer, [dict(label=s['label'], title=s['title'], url=s['url'], source=CREDIT) for s in cited]

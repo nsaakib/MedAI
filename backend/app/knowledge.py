@@ -407,6 +407,8 @@ CREATE INDEX IF NOT EXISTS knowledge_status_idx ON knowledge(status,review_due);
                     break
             # Do not retain potentially sensitive search text in the audit log.
             store.audit(db, user["id"], "knowledge.searched", "approved-library")
+            from .usage import mark
+            mark("Approved library search")
         return {
             "mode": "exact_retrieval",
             "results": results,
